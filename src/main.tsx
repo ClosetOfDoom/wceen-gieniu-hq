@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import App from './App'
 import { AuthGate } from './components/AuthGate'
 import './styles/global.css'
+import './styles/readable.css'
 import { playStartupFanfare } from './lib/startupFanfare'
 import { installBuildWatcher } from './lib/buildVersion'
 

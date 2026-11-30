@@ -85,6 +85,7 @@ import { aggregatePerf, resolveRangePerf } from './lib/rangePerf'
 import { copyText } from './utils/clipboard'
 import { fmtPln, fmtNum, fmtRoas, fmtPct } from './utils/format'
 import { logout } from './lib/stanleyAuth'
+import { useIsMobile } from './hooks/useIsMobile'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -455,6 +456,7 @@ function RightPanel({
   digestOrdersToHour: { today: number; yesterday: number; hour: number } | null
 }) {
   const [inputVal, setInputVal] = useState('')
+  const mobile = useIsMobile()
 
   // Fill input when STT rejects — lets user edit and re-send manually
   useEffect(() => {
@@ -471,13 +473,14 @@ function RightPanel({
   return (
     <aside className="hud-right">
       {/* Response area — scrollable */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 22px' }}>
+      <div className="stanley-scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: mobile ? '12px 14px' : '20px 22px' }}>
 
-        {/* Header row */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-          <div style={{ fontFamily: 'var(--font-serif)', fontSize: '0.78rem', color: 'var(--gold)', letterSpacing: '0.16em', textTransform: 'uppercase' }}>
+        {/* Header row (phone: the duck is small and sits here, in the row, instead of a big block under it) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: mobile ? '8px' : '14px', gap: 10 }}>
+          <div style={{ fontFamily: 'var(--font-serif)', fontSize: mobile ? '0.95rem' : '0.78rem', color: 'var(--gold)', letterSpacing: '0.16em', textTransform: 'uppercase' }}>
             Stanley Says
           </div>
+          {mobile && <StanleyOwl compact size={48} state={speaking ? 'speaking' : thinking ? 'thinking' : 'idle'} />}
           {/* Mic state only — the duck below shows Speaking…/Thinking… itself */}
           {listening && (
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--teal)', display: 'flex', alignItems: 'center', gap: '5px' }}>
@@ -490,21 +493,31 @@ function RightPanel({
         {/* The ONE talking Stanley — always present at the TOP of the panel, above
             the response text. Pulses + glow + "Speaking…" when active, calm breathing
             when idle. Tap to quack. */}
-        <StanleyOwl state={speaking ? 'speaking' : thinking ? 'thinking' : 'idle'} />
+        {!mobile && <StanleyOwl state={speaking ? 'speaking' : thinking ? 'thinking' : 'idle'} />}
 
         {/* Today's numbers, from data the dashboard has already loaded — no Wake
-            tap needed. This is what used to be dead space above the input. */}
-        <DayDigest
-          today={digestToday}
-          yesterday={digestYesterday}
-          stale={digestStale}
-          dateLabel={digestDateLabel}
-          unmappedCount={digestUnmappedCount}
-          unmappedFields={digestUnmappedFields}
-          excludedCount={digestExcludedCount}
-          excludedRevenue={digestExcludedRevenue}
-          ordersToHour={digestOrdersToHour}
-        />
+            tap needed. On a phone they fold away (the KPI cards below show the same figures). */}
+        {(() => {
+          const digest = (
+            <DayDigest
+              today={digestToday}
+              yesterday={digestYesterday}
+              stale={digestStale}
+              dateLabel={digestDateLabel}
+              unmappedCount={digestUnmappedCount}
+              unmappedFields={digestUnmappedFields}
+              excludedCount={digestExcludedCount}
+              excludedRevenue={digestExcludedRevenue}
+              ordersToHour={digestOrdersToHour}
+            />
+          )
+          return mobile ? (
+            <details className="fold-digest" style={{ marginBottom: 8 }}>
+              <summary>Today&apos;s numbers</summary>
+              {digest}
+            </details>
+          ) : digest
+        })()}
 
         {/* Response text — only ever a real answer. Idle and thinking states are
             rendered below instead, and neither of them is a sentence. */}
@@ -649,7 +662,7 @@ function RightPanel({
       </div>
 
       {/* Input area — fixed at bottom */}
-      <div style={{ flexShrink: 0, padding: '16px 20px', borderTop: '1px solid var(--border)' }}>
+      <div className="stanley-input-area" style={{ flexShrink: 0, padding: mobile ? '10px 14px 12px' : '16px 20px', borderTop: '1px solid var(--border)' }}>
 
         {/* STT transcript display */}
         {transcript && (
@@ -668,7 +681,7 @@ function RightPanel({
         )}
 
         {/* Text input */}
-        <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
+        <div style={{ display: 'flex', gap: '6px', marginBottom: mobile ? '8px' : '12px' }}>
           <input
             type="text"
             className="gieniu-input"
@@ -688,7 +701,7 @@ function RightPanel({
         </div>
 
         {/* Mic + mute row */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '20px', marginBottom: '14px' }}>
+        <div className="mic-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: mobile ? '12px' : '20px', marginBottom: mobile ? '8px' : '14px' }}>
           <button
             className={`btn-mic${listening ? ' listening' : ''}`}
             onClick={onMic}
@@ -698,7 +711,7 @@ function RightPanel({
           </button>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '5px' }}>
             <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem', color: listening ? 'var(--teal)' : thinking ? 'var(--gold)' : speaking ? 'var(--teal)' : 'var(--muted2)' }}>
-              {listening ? 'Listening...' : thinking ? 'Thinking...' : speaking ? 'Speaking...' : 'Tap to speak'}
+              {listening ? 'Listening...' : thinking ? 'Thinking...' : speaking ? 'Speaking...' : mobile ? '' : 'Tap to speak'}
             </div>
             <button
               className={`btn-mute${muted ? ' muted' : ''}`}
@@ -711,10 +724,12 @@ function RightPanel({
         </div>
 
         {/* Prompt chips */}
-        <div style={{ fontFamily: 'var(--font-serif)', fontSize: '0.65rem', color: 'var(--muted2)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '7px' }}>
-          Quick
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+        {!mobile && (
+          <div style={{ fontFamily: 'var(--font-serif)', fontSize: '0.65rem', color: 'var(--muted2)', letterSpacing: '0.12em', textTransform: 'uppercase', marginBottom: '7px' }}>
+            Quick
+          </div>
+        )}
+        <div className={mobile ? 'chips-scroll' : undefined} style={mobile ? undefined : { display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
           {CHIPS.map(chip => (
             <button key={chip} className="prompt-chip" onClick={() => onQuery(chip)}>
               {chip}
@@ -2317,8 +2332,8 @@ export default function App() {
 
       {/* The daily brief is ready: a tap on an empty part of the page (or this button) plays it. */}
       {briefReady && !muted && (
-        <div role="status" style={{ position: 'fixed', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 60, display: 'flex', gap: 10, alignItems: 'center', padding: '8px 14px', borderRadius: 6, background: 'var(--surface, #14202b)', border: '1px solid var(--border-gold, #b8923a)', fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}>
-          <span>The daily brief is ready, sir.</span>
+        <div role="status" className="brief-banner">
+          <span className="brief-banner-text">The daily brief is ready, sir.</span>
           <button type="button" className="btn-sm" onClick={() => { void startBrief() }}>▶ Play it</button>
           <button type="button" className="btn-sm" onClick={() => { briefDismissedRef.current = briefReady.date; setBriefReady(null) }}>Later</button>
         </div>

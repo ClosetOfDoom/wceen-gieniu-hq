@@ -6,9 +6,11 @@ export type OwlState = 'idle' | 'thinking' | 'speaking'
 interface StanleyOwlProps {
   state: OwlState
   size?: number
+  /** phone layout: a small duck in a row with the state label, no vertical padding */
+  compact?: boolean
 }
 
-export function StanleyOwl({ state, size = 184 }: StanleyOwlProps) {
+export function StanleyOwl({ state, size = 184, compact = false }: StanleyOwlProps) {
   const wrapRef  = useRef<HTMLDivElement>(null)
   const rafRef   = useRef(0)
   const stateRef = useRef(state)
@@ -101,7 +103,14 @@ export function StanleyOwl({ state, size = 184 }: StanleyOwlProps) {
 
   return (
     <div
-      style={{
+      style={compact ? {
+        display:         'flex',
+        flexDirection:   'row-reverse',
+        alignItems:      'center',
+        justifyContent:  'flex-end',
+        padding:         0,
+        gap:             '10px',
+      } : {
         display:         'flex',
         flexDirection:   'column',
         alignItems:      'center',
@@ -154,7 +163,7 @@ export function StanleyOwl({ state, size = 184 }: StanleyOwlProps) {
       </button>
 
       {/* "Speaking…/Thinking…" indicator — makes it clear the duck is the one talking */}
-      <div style={{ minHeight: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ minHeight: compact ? 0 : '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {indicator && (
           <span style={{
             display: 'inline-flex', alignItems: 'center', gap: '7px',

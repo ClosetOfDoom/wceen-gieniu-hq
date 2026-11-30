@@ -1,0 +1,94 @@
+/* readable.css — brief card, Today panel, brief banner and the phone layout (≤ 699 px).
+   Loaded after global.css. Goal on a phone: a short first screen, body text ≥ 13 px, nothing cut off on the right. */
+
+/* ── Brief card ─────────────────────────────────────────────────────────────── */
+.brief-head, .today-head { margin-bottom: 10px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
+.brief-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.brief-note { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); line-height: 1.5; margin: 4px 0; }
+.brief-intro { margin: 0 0 10px; font-size: 0.95rem; line-height: 1.5; }
+.brief-section { margin-bottom: 10px; }
+.brief-section-title { font-family: var(--font-sans); font-size: 0.74rem; font-weight: 600; color: var(--text2); letter-spacing: 0.06em; }
+.brief-lines { margin: 4px 0 0; padding-left: 18px; font-size: 0.86rem; line-height: 1.5; }
+.brief-lines li { overflow-wrap: anywhere; }
+.brief-toggle { margin-top: 6px; }
+.brief-foot { margin-top: 8px; font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted2); line-height: 1.5; }
+
+/* ── Today panel ────────────────────────────────────────────────────────────── */
+.today-count { font-family: var(--font-mono); font-size: 0.72rem; color: var(--muted); letter-spacing: 0; text-transform: none; }
+.today-pillar { font-size: 0.86rem; margin: 0 0 8px; color: var(--text2); }
+.today-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.today-item { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 6px 0; }
+.today-item input { margin-top: 3px; flex-shrink: 0; }
+.today-time { font-family: var(--font-mono); font-size: 0.8rem; min-width: 84px; color: var(--text2); flex-shrink: 0; }
+.today-title { font-size: 0.9rem; line-height: 1.4; overflow-wrap: anywhere; min-width: 0; }
+.today-tag { margin-left: 6px; font-size: 0.7rem; color: var(--muted); white-space: nowrap; }
+
+/* ── "The daily brief is ready" banner ─────────────────────────────────────── */
+.brief-banner {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60;
+  display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-radius: 6px;
+  background: var(--surface, #14202b); border: 1px solid var(--border-gold, #b8923a);
+  font-family: var(--font-mono); font-size: 0.8rem; max-width: calc(100vw - 24px);
+}
+.brief-banner-text { white-space: nowrap; }
+
+/* ── Phone ─────────────────────────────────────────────────────────────────── */
+.fold-digest > summary { cursor: pointer; font-family: var(--font-mono); font-size: 0.82rem; color: var(--muted); padding: 6px 0; }
+.chips-scroll { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; scrollbar-width: none; }
+.chips-scroll::-webkit-scrollbar { display: none; }
+.chips-scroll .prompt-chip { flex: 0 0 auto; white-space: nowrap; }
+
+@media (max-width: 699px) {
+  /* the banner is a bar above the bottom nav (it used to be a narrow box on the top edge covering the header) */
+  .brief-banner {
+    top: auto; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); left: 12px; right: 12px; transform: none;
+    flex-wrap: wrap; justify-content: space-between; font-size: 0.9rem; padding: 10px 12px; max-width: none;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  }
+  .brief-banner { flex-wrap: nowrap; justify-content: flex-start; gap: 8px; }
+  .brief-banner-text { white-space: normal; flex: 1 1 auto; min-width: 0; font-size: 0.85rem; line-height: 1.3; }
+  .brief-banner .btn-sm { flex: 0 0 auto; min-height: 40px; padding: 8px 12px; }
+
+  /* Stanley panel: no 850 px first screen */
+  .hud-right { min-height: 0; }
+  .stanley-scroll { overflow-y: visible !important; }
+  .stanley-input-area .btn-mic { width: 44px; height: 44px; font-size: 1.1rem; }
+  .mic-row { justify-content: flex-start !important; }
+  .wake-btn-illuminate { padding: 10px 0 !important; font-size: 1rem !important; }
+
+  /* top bar: title, status and the buttons; the subtitle and the long date are noise on a phone */
+  .hq-topbar-left > div:nth-of-type(2) { display: none; }
+  .hq-topbar-date { display: none; }
+  .hq-topbar-time { display: inline-block; font-size: 0.95rem; margin-right: 8px; }
+  .hq-topbar-actions { margin-top: 6px; }
+  .hq-topbar h1 { font-size: 1.1rem !important; letter-spacing: 0.1em !important; }
+
+  /* brief: the spoken summary only, a few lines */
+  .brief-intro { font-size: 1rem; line-height: 1.55; }
+  .brief-intro-clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+  .brief-lines { font-size: 0.95rem; }
+  .brief-section-title { font-size: 0.8rem; }
+  .today-time { min-width: 76px; font-size: 0.85rem; }
+  .today-title { font-size: 0.95rem; }
+  .brief-foot { font-size: 0.74rem; }
+
+  /* small print: inline font sizes below ~12 px are raised on a phone */
+  [style*="font-size: 0.5"], [style*="font-size: 0.6"] { font-size: 0.8rem !important; }
+  [style*="font-size: 0.7"] { font-size: 0.84rem !important; }
+  .kpi-label-text { font-size: 0.74rem !important; letter-spacing: 0.04em; }
+  .kpi-sublabel { font-size: 0.74rem !important; }
+  .section-title { font-size: 0.82rem; }
+  .data-table { font-size: 0.86rem; }
+  .data-table thead th { font-size: 0.74rem; }
+  .btn-sm { font-size: 0.9rem; }
+  .prompt-chip { font-size: 0.88rem; }
+
+  /* the campaign dropdown takes the full row and truncates its long names instead of running off the right edge */
+  .campaign-picker { width: 100%; }
+  .campaign-picker select { flex: 1 1 auto; width: 100%; min-width: 0 !important; max-width: none !important; }
+  .campaign-picker label { flex-shrink: 0; }
+
+  /* selects and long inputs never run past the screen */
+  select, input[type="text"], input[type="search"] { max-width: 100%; box-sizing: border-box; }
+  select { min-width: 0; text-overflow: ellipsis; }
+}

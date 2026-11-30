@@ -13,7 +13,7 @@ export function RangeSwitcher({
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
       <span style={{ fontFamily: 'var(--font-serif)', fontSize: '0.72rem', letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--muted)' }}>
-        Zakres
+        Range
       </span>
       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
         {RANGE_ORDER.map(r => (

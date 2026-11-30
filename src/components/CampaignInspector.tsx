@@ -152,10 +152,10 @@ export function CampaignInspector({
   return (
     <div className="panel-illuminate card">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
-        <div className="section-title section-title-gold" style={{ marginBottom: 0 }}>Reklamy — kampanie</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="section-title section-title-gold" style={{ marginBottom: 0 }}>Ads — campaigns</div>
+        <div className="campaign-picker" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <label style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--muted2)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-            Kampania
+            Campaign
           </label>
           <select
             className="gieniu-input"
@@ -164,10 +164,10 @@ export function CampaignInspector({
             disabled={loading || campaigns.length === 0}
             style={{ minWidth: 180, maxWidth: 300, padding: '8px 10px', cursor: 'pointer' }}
           >
-            <option value={ALL}>Wszystkie ({campaigns.length})</option>
+            <option value={ALL}>All ({campaigns.length})</option>
             {campaigns.map(c => (
               <option key={c.name} value={c.name}>
-                {c.name}{isExcludedFromWixBlended(adScopeOf(c.name)) ? ' · poza blended' : ''}
+                {c.name}{isExcludedFromWixBlended(adScopeOf(c.name)) ? ' · outside blended' : ''}
               </option>
             ))}
           </select>
@@ -178,7 +178,7 @@ export function CampaignInspector({
         <div style={{ color: 'var(--muted)', fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>Loading campaigns…</div>
       ) : !current ? (
         <div style={{ color: 'var(--muted)', fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
-          Brak danych reklamowych dla zakresu {rangeLabel}.
+          No ad data for the range {rangeLabel}.
         </div>
       ) : (
         <>
