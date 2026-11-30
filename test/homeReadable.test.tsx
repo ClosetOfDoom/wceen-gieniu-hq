@@ -131,3 +131,17 @@ describe('HOME is a checklist; Stanley never starts talking on his own', () => {
     expect(app).toContain('<TodayPanel')
   })
 })
+
+describe('Today\'s numbers: always open, with the hourly chart', () => {
+  it('App has no fold around the digest; the chart shows cumulative orders today vs yesterday', async () => {
+    expect(readFileSync('src/App.tsx', 'utf8')).not.toContain('fold-digest')
+    const { DayDigest } = await import('../src/components/DayDigest')
+    const row = { wix_orders: 5, wix_revenue: 500, real_cpa: 40, real_roas: 2 } as never
+    const h = (n: number) => Array.from({ length: 24 }, (_, i) => (i === 9 ? n : 0))
+    await mount(<DayDigest today={row} yesterday={row} hourly={{ today: h(4), yesterday: h(2), hour: 12 }} />)
+    expect(host.textContent).toContain("Today's numbers")
+    expect(host.textContent).toContain('Orders by hour')
+    expect(host.querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe('Cumulative orders by hour: 4 today, 2 yesterday at the same hour')
+    expect(host.textContent).not.toMatch(/Skrót|Zamówienia|Przychód|wczoraj/)
+  })
+})

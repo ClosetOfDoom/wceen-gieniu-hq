@@ -414,6 +414,7 @@ function RightPanel({
   digestExcludedCount,
   digestExcludedRevenue,
   digestOrdersToHour,
+  digestHourly,
 }: {
   response: string
   blocks?: FinanceBlock[]
@@ -451,6 +452,7 @@ function RightPanel({
   digestExcludedCount: number
   digestExcludedRevenue: number
   digestOrdersToHour: { today: number; yesterday: number; hour: number } | null
+  digestHourly: { today: number[]; yesterday: number[]; hour: number } | null
 }) {
   const [inputVal, setInputVal] = useState('')
   const mobile = useIsMobile()
@@ -506,14 +508,10 @@ function RightPanel({
               excludedCount={digestExcludedCount}
               excludedRevenue={digestExcludedRevenue}
               ordersToHour={digestOrdersToHour}
+              hourly={digestHourly}
             />
           )
-          return mobile ? (
-            <details className="fold-digest" style={{ marginBottom: 8 }}>
-              <summary>Today&apos;s numbers</summary>
-              {digest}
-            </details>
-          ) : digest
+          return digest
         })()}
 
         {/* Response text — only ever a real answer. Idle and thinking states are
@@ -2244,6 +2242,7 @@ export default function App() {
         digestExcludedCount={excludedCount}
         digestExcludedRevenue={excludedRevenue}
         digestOrdersToHour={ordersToHour}
+        digestHourly={ordersData?.todayHourly && yesterdayRow?.hourly ? { today: ordersData.todayHourly.hourly, yesterday: yesterdayRow.hourly, hour: nowHour } : null}
       />
 
       {/* Mobile bottom nav */}
