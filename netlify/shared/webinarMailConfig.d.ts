@@ -8,6 +8,7 @@ export interface SlotConfig {
   readonly fromName: string
   readonly variants: Readonly<Record<string, string>>
   readonly markers: readonly string[]
+  readonly retired?: readonly string[]
 }
 
 export interface WebinarMailConfig {

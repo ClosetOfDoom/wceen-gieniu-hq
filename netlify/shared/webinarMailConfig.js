@@ -87,6 +87,17 @@ export const WEBINAR_MAIL_CONFIG = Object.freeze({
       }),
       /** Fragments that identify a mail of this slot (used by the "no send today" safeguard). */
       markers: Object.freeze(['nauka-jezykow-w-xxi-wieku', 'webinar-jezyk-w-17h']),
+      /**
+       * Templates written for the OLD language webinar (about 45 min, Językozak AI live, the Greek "krevati" scene). The page
+       * wceen.com/webinar-jezyk-w-17h now promises 40 min, three memory methods, a 9-word test and the handouts, so these are
+       * never queued. 05-08 follow the page. Retired files stay in the repo (they were sent before).
+       */
+      retired: Object.freeze([
+        '01-2026-10-20-1000-slow-17-godzin-zero-wkuwania.html',
+        '02-2026-11-03-dzis-o-18-00-zablokuj-sobie-ten-wieczor.html',
+        '03-2026-11-10-krewetka-w-twoim-lozku.html',
+        '04-2026-11-17-dzis-18-00.html',
+      ]),
     }),
     thursday: Object.freeze({
       label: 'Webinar pamięciowy (czwartek)',

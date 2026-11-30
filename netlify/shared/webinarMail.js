@@ -143,7 +143,9 @@ export function renderCampaignHtml(html, url, config = WEBINAR_MAIL_CONFIG) {
 export function buildQueue(slot, templates, log, config = WEBINAR_MAIL_CONFIG) {
   // Only production sends use a template up; tests ("Wyślij test") and dry runs never do (webinarMailStatus.js).
   const used = new Set(log.filter((e) => e.slot === slot && isProductionSend(e)).map((e) => e.templateFile))
+  const retired = new Set(config.slots[slot]?.retired ?? [])
   const entries = [...templates]
+    .filter((t) => !retired.has(t.file))
     .sort((a, b) => a.file.localeCompare(b.file))
     .map((t) => ({ ...validateTemplate(t.file, t.html, config), used: used.has(t.file) }))
   const unsent = entries.filter((e) => !e.used)
