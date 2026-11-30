@@ -24,7 +24,6 @@ import { CampaignInspector } from './components/CampaignInspector'
 import { MetaWorldPanel } from './components/MetaWorldPanel'
 import { GoalBar } from './components/GoalBar'
 import { TodayPanel } from './components/TodayPanel'
-import { BriefCard } from './components/BriefCard'
 import { PushButton } from './components/PushButton'
 import {
   ppOrdersGoal, revenueGoal, cpaGoal, roasGoal, MONTHLY_REVENUE_TARGET,
@@ -65,7 +64,6 @@ import {
   resetVoiceState,
 } from './voice/tts'
 import { fetchGieniuCommand, type GieniuCommandContext } from './lib/gieniuCommand'
-import { fetchLatestBrief, type DailyBrief } from './services/stanleyBrief'
 import { HISTORY_MAX_MESSAGES, HISTORY_WINDOW_MS, type ChatMessage } from '../netlify/shared/chatHistory.js'
 import { enforceRefusal } from './lib/refusalGuard'
 import { textToSpeak } from './lib/financeSpeech'
@@ -99,7 +97,6 @@ function isDayResultQuery(q: string): boolean {
 }
 
 /** localStorage: the date of the brief Stanley has already said (one spoken brief per day). */
-const BRIEF_SPOKEN_KEY = 'stanley.briefSpokenFor'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -1076,69 +1073,6 @@ export default function App() {
 
   // ── Stop speaking ────────────────────────────────────────────────────────────
 
-  // ── The daily brief: Stanley says it on his own, once a day ───────────────────
-  // The 09:00 brief is saved by the server. When today's is there and has not been spoken yet, Stanley plays it.
-  // A browser lets audio start only after a user gesture, so: if the page has already had one (the voice is
-  // unlocked) he starts at once; otherwise the first tap on an empty part of the page starts it, and a banner says so.
-  const [briefReady, setBriefReady] = useState<DailyBrief | null>(null)
-  const briefPlayingRef = useRef(false)
-  const briefDismissedRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Warsaw' }).format(new Date())
-    const spokenFor = () => { try { return window.localStorage.getItem(BRIEF_SPOKEN_KEY) } catch { return null } }
-    const check = async () => {
-      if (cancelled || spokenFor() === today()) return
-      try {
-        const b = await fetchLatestBrief()
-        // Never on its own in Polish: the voice is English; an old Polish brief is rewritten first (fetchLatestBrief)
-        if (!cancelled && b && b.lang === 'en' && b.date === today() && b.speech?.trim() && spokenFor() !== b.date && briefDismissedRef.current !== b.date) setBriefReady(b)
-      } catch { /* the brief card on HOME shows load errors */ }
-    }
-    check()
-    const id = window.setInterval(check, 5 * 60 * 1000)
-    return () => { cancelled = true; window.clearInterval(id) }
-  }, [])
-
-  async function startBrief() {
-    const b = briefReady
-    if (!b || briefPlayingRef.current || muted) return
-    briefPlayingRef.current = true
-    prewarmAudio()
-    unlockAudioPlayback()
-    voiceUnlockedRef.current = true
-    setVoiceUnlocked(true)
-    const session = ++ttsSessionRef.current
-    setTtsError('')
-    setSpeaking(true)
-    const res = await speak(b.speech)
-    briefPlayingRef.current = false
-    if (ttsSessionRef.current !== session) return
-    if (!sttIsStanleySpeaking()) setSpeaking(false)
-    if (res.ok) {
-      // spoken (playback started): not again today
-      try { window.localStorage.setItem(BRIEF_SPOKEN_KEY, b.date) } catch { /* storage blocked: it may play again after a reload */ }
-      setBriefReady(null)
-    } else if (!res.aborted) {
-      setTtsError(res.error ?? 'unknown error')   // blocked autoplay etc.: the banner stays, a tap on it plays the brief
-    }
-  }
-
-  useEffect(() => {
-    if (!briefReady || muted) return
-    // The voice is already unlocked in this page and he is not mid-sentence: start now.
-    if (voiceUnlockedRef.current && !sttIsStanleySpeaking()) { void startBrief(); return }
-    const onTap = (e: Event) => {
-      const t = e.target as HTMLElement | null
-      if (t?.closest?.('button, a, input, textarea, select, [role="button"]')) return   // that tap has its own job
-      void startBrief()
-    }
-    window.addEventListener('pointerdown', onTap)
-    return () => window.removeEventListener('pointerdown', onTap)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [briefReady, muted])
-
   function stopSpeaking() {
     stopAudio()
     setSpeaking(false)
@@ -1177,24 +1111,6 @@ export default function App() {
       // eslint-disable-next-line no-console
       console.log('GIENIU TTS error detail', result.error)
     }
-  }
-
-  /** Speak a given text (the brief card's listen button); a second press stops. Same TTS path as the answers. */
-  function handleSpeakText(text: string) {
-    if (speaking) {
-      stopSpeaking()
-      return
-    }
-    if (!text.trim()) return
-    prewarmAudio()
-    const session = ++ttsSessionRef.current
-    setTtsError('')
-    setSpeaking(true)
-    speak(text).then((res) => {
-      if (ttsSessionRef.current !== session) return
-      if (!sttIsStanleySpeaking()) setSpeaking(false)   // ElevenLabs: speak() returns when playback BEGINS; the speech gate says when it ends
-      if (!res.ok && !res.aborted) setTtsError(res.error ?? 'unknown error')
-    })
   }
 
   function handleSpeakAgain() {
@@ -1829,7 +1745,7 @@ export default function App() {
           {section === 'command-center' && (
             <>
               {/* Dziś: day rhythm + tasks (stanley-tasks); refreshed after every Q&A answer (task commands go there) */}
-              <BriefCard onSpeak={handleSpeakText} speaking={speaking} extra={<PushButton />} />
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}><PushButton /></div>
               <TodayPanel refreshKey={dayRefresh} />
 
               {/* Time-range switcher — governs every KPI in this panel (Warsaw tz) */}
@@ -2329,15 +2245,6 @@ export default function App() {
         digestExcludedRevenue={excludedRevenue}
         digestOrdersToHour={ordersToHour}
       />
-
-      {/* The daily brief is ready: a tap on an empty part of the page (or this button) plays it. */}
-      {briefReady && !muted && (
-        <div role="status" className="brief-banner">
-          <span className="brief-banner-text">The daily brief is ready, sir.</span>
-          <button type="button" className="btn-sm" onClick={() => { void startBrief() }}>▶ Play it</button>
-          <button type="button" className="btn-sm" onClick={() => { briefDismissedRef.current = briefReady.date; setBriefReady(null) }}>Later</button>
-        </div>
-      )}
 
       {/* Mobile bottom nav */}
       <MobileNav active={section} onNavigate={setSection} jsuAlert={jsuAlert} />

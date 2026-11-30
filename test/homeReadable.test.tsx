@@ -121,3 +121,13 @@ describe('readable.css (phone rules pinned: jsdom has no layout)', () => {
     expect(css).toMatch(/\.hud-right\s*\{\s*min-height:\s*0/)
   })
 })
+
+describe('HOME is a checklist; Stanley never starts talking on his own', () => {
+  const app = readFileSync('src/App.tsx', 'utf8')
+  it('no page-wide tap listener, no brief banner, no brief card on HOME', () => {
+    expect(app).not.toMatch(/addEventListener\(['"]pointerdown/)
+    expect(app).not.toContain('brief-banner')
+    expect(app).not.toContain('<BriefCard')
+    expect(app).toContain('<TodayPanel')
+  })
+})
