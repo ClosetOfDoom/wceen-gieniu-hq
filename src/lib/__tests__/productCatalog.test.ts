@@ -52,9 +52,10 @@ describe('catalog', () => {
     expect(unitCostOf('book_ptaki')).toBeNull()
   })
 
-  it('WSZTP is the only product excluded from the blended figures', () => {
+  // Filip 2026-12-01: the course "Jak się uczyć" sells only through the mailing, so it is out of the ad figures like WSZTP.
+  it('WSZTP and the Kurs Jak się uczyć are the products excluded from the blended (ad) figures', () => {
     const excluded = (Object.keys(PRODUCTS) as ProductKey[]).filter(isExcludedFromBlended)
-    expect(excluded).toEqual(['wsztp'])
+    expect(excluded.sort()).toEqual(['jsu_course', 'wsztp'])
   })
 
   // Cogni is sold through Stripe and only Stripe. No `orders` row can be one,

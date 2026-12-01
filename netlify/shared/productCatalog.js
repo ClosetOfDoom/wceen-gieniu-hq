@@ -53,6 +53,10 @@ export const PRODUCTS = {
   jsu_course: {
     key: 'jsu_course', displayName: 'Kurs Jak się uczyć', shortName: 'JSU',
     scope: 'memory', catalogPrice: 549, contributionMargin: 500,
+    // Filip 2026-12-01: sold only through the mailing, never through the ads — kept out of the ad orders, revenue,
+    // CPA and ROAS like WSZTP, and shown on its own "poza reklamami" line so total revenue still adds up.
+    excludeFromBlendedProfit: true,
+    excludedReason: 'sprzedaż wyłącznie z mailingu — poza zamówieniami, przychodem, CPA i ROAS reklam',
   },
 
   // ── Sklep eccehomo21.com/shop (marże nieustalone) ───────────────────────
@@ -170,6 +174,7 @@ export const PRODUCTS = {
     key: 'wsztp', displayName: 'WSZTP', shortName: 'WSZTP',
     scope: 'memory', catalogPrice: 3450, contributionMargin: null,
     excludeFromBlendedProfit: true,
+    excludedReason: 'obóz rozliczany poza lejkiem reklam',
     marginUnknown: true,
     marginUnknownReason: 'marża WSZTP nieznana — obóz rozliczany poza lejkiem',
   },
@@ -567,7 +572,7 @@ function decide(key, amt, matchedBy, conflict) {
   if (p.excludeFromBlendedProfit) {
     return { productKey: key, scope: p.scope, bucket: 'EXCLUDED', qty: 1, margin: null,
              matchedBy, conflict, failedField: null,
-             excludedReason: 'off the ad funnel — kept out of blended profit, CPA and ROAS' }
+             excludedReason: p.excludedReason ?? 'off the ad funnel — kept out of blended profit, CPA and ROAS' }
   }
   if (p.contributionMargin == null) {
     // The gap is named by the product, not by a generic string. "marża PSO

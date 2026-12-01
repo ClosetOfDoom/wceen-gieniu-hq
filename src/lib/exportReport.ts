@@ -25,6 +25,7 @@ import { fmtPln, fmtNum, fmtRoas } from '../utils/format'
 import type { AlertResult, TodayContext } from './alerts'
 import type { OrderWindow } from './orderWindow'
 import type { DailySeriesDay } from './ordersData'
+import { PRODUCTS, isExcludedFromBlended } from '../../netlify/shared/productCatalog.js'
 
 export interface ReportGoals {
   pp: GoalResult
@@ -248,6 +249,8 @@ function dailySection(i: ReportInput): string {
   const series = new Map((i.ordersSeries ?? []).map(s => [s.date, s]))
   const partial = i.orderWindow?.partialDay ?? null
   const seriesRevenueInRange = days.reduce((sum, d) => sum + (series.get(d)?.revenue ?? 0), 0)
+  const outsideTotal = { orders: 0, revenue: 0 }
+  let adTotal = 0
   const NON_SALE_PL: Record<string, string> = { admin_access: 'dostęp adm.', empty_cart: 'pusty koszyk', lead_magnet: 'gratis' }
   const lines = days.map(date => {
     const r = byDate.get(date)
@@ -255,9 +258,14 @@ function dailySection(i: ReportInput): string {
     let orders: number | null = null
     let revenue: number | null = null
     let note = ''
+    let outside: Array<{ name: string; orders: number; revenue: number }> = []
     if (s && !s.missing) {
-      orders = s.orders
-      revenue = s.revenue
+      outside = Object.entries(s.products ?? {})
+        .filter(([key]) => isExcludedFromBlended(key))
+        .map(([key, v]) => ({ name: (PRODUCTS as Record<string, { displayName: string }>)[key]?.displayName ?? key, orders: v.orders, revenue: v.revenue }))
+      orders = s.orders - outside.reduce((n, x) => n + x.orders, 0)
+      revenue = s.revenue - outside.reduce((n, x) => n + x.revenue, 0)
+      for (const x of outside) { outsideTotal.orders += x.orders; outsideTotal.revenue += x.revenue }
     } else if (s?.missing) {
       note = 'BRAK DANYCH: orders (żadnego wiersza w dobie)'
     } else if (partial && partial.date === date && i.orderWindow) {
@@ -273,17 +281,22 @@ function dailySection(i: ReportInput): string {
     const spend = r ? r.meta_spend : null
     const cpa  = spend != null && orders != null && orders > 0 ? spend / orders : null
     const roas = spend != null && spend > 0 && revenue != null ? revenue / spend : null
-    const excluded = !r ? 'BRAK' : r.spend_split === 'unavailable' ? 'NIEZNANE' : money(r.meta_spend_excluded ?? 0)
-    return `| ${date} | ${orders == null ? note : int(orders)} | ${revenue == null ? 'BRAK' : money(revenue)} | ${spend == null ? 'BRAK DANYCH: v_daily_wix_meta_performance' : money(spend)} | ${excluded} | ${money(cpa)} | ${roasFmt(roas)} | ${nonSale.length ? nonSale.join(', ') : '—'}${orders != null && note ? ` (${note})` : ''} |`
+    // Spend: the same split as PODSUMOWANIE (withSpendSplit): meta_spend is blended (PP/3T), Cogni sits in
+    // meta_spend_excluded. When the split endpoint failed the column says so instead of printing a number.
+    const excluded = !r ? 'BRAK' : r.spend_split !== 'applied' ? 'NIEZNANE (podział wydatków niedostępny)' : money(r.meta_spend_excluded ?? 0)
+    if (revenue != null) adTotal += revenue
+    const outsideTxt = outside.filter((x) => x.orders > 0).map((x) => `${x.orders} × ${x.name} (${money(x.revenue)})`).join(', ')
+    return `| ${date} | ${orders == null ? note : int(orders)} | ${revenue == null ? 'BRAK' : money(revenue)} | ${spend == null ? 'BRAK DANYCH: v_daily_wix_meta_performance' : money(spend)} | ${excluded} | ${money(cpa)} | ${roasFmt(roas)} | ${outsideTxt || '—'} | ${nonSale.length ? nonSale.join(', ') : '—'}${orders != null && note ? ` (${note})` : ''} |`
   })
 
   return [
     '## DZIEŃ PO DNIU',
     '',
-    '| data | zam. | przychód | ad spend (blended) | wyłączone | CPA | ROAS | poza sprzedażą (nie liczone) |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| data | zam. | przychód | ad spend (blended) | wyłączone | CPA | ROAS | poza reklamami | poza sprzedażą (nie liczone) |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...lines,
     '',
+    `Poza reklamami w zakresie: ${int(outsideTotal.orders)} zam., ${money(outsideTotal.revenue)} (WSZTP i Kurs Jak się uczyć — sprzedaż poza lejkiem reklam, bez CPA i ROAS). Przychód całkowity: ${money(adTotal + outsideTotal.revenue)} = ${money(adTotal)} z reklam + ${money(outsideTotal.revenue)} poza reklamami.`,
     'Zamówienia i przychód: doba polska, ten sam licznik co karty (orders-data). Puste koszyki (0 zł), dostępy administracyjne (1 zł) i zamówienia poniżej 5 zł nie są zamówieniami — stoją w ostatniej kolumnie.',
   ].join('\n')
 }

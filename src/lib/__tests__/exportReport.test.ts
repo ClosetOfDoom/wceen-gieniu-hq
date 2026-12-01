@@ -139,19 +139,28 @@ describe('day-by-day', () => {
       ['2026-11-26', 11, 1309, {}], ['2026-11-27', 13, 1972, { admin_access: 1 }], ['2026-11-28', 7, 1693, { admin_access: 2, empty_cart: 1 }],
       ['2026-11-29', 6, 1144, {}], ['2026-11-30', 6, 714, {}],
     ]
+    // Kurs "Jak się uczyć" (549 zł, mailing only): 27.11 ×1, 28.11 ×2, 29.11 ×1 — out of the ad orders like WSZTP.
+    const course: Record<string, number> = { '2026-11-27': 1, '2026-11-28': 2, '2026-11-29': 1 }
+    // Spend split as withSpendSplit hands it (meta_ads_daily after the 01.12 backfill): Cogni only on 30.11.
+    const cogni: Record<string, number> = { '2026-11-30': 219.02 }
     const r = buildReport(input({
       range: 'week', from: '2026-11-22', to: '2026-11-30',
-      dailyRows: view.map(([d, o, rev, spend]) => day(d, o, rev, spend)),
-      ordersSeries: real.map(([date, orders, revenue, nonSale]) => ({ date, orders, revenue, missing: false, hourly: [], nonSale })) as never,
+      dailyRows: view.map(([d, o, rev, spend]) => ({ ...day(d, o, rev, spend - (cogni[d] ?? 0)), spend_split: 'applied' as const, meta_spend_excluded: cogni[d] ?? 0 })),
+      ordersSeries: real.map(([date, orders, revenue, nonSale]) => ({
+        date, orders, revenue, missing: false, hourly: [], nonSale,
+        products: course[date] ? { jsu_course: { orders: course[date], revenue: 549 * course[date] } } : {},
+      })) as never,
     }))
     const sec = r.slice(r.indexOf('## DZIEŃ PO DNIU'), r.indexOf('##', r.indexOf('## DZIEŃ PO DNIU') + 3))
     console.log(sec)
-    expect(sec).toMatch(/\| 2026-11-28 \| 7 \|.*\| 2 dostęp adm\., 1 pusty koszyk \|/)
-    expect(sec).toMatch(/\| 2026-11-27 \| 13 \|.*\| 1 dostęp adm\. \|/)
+    expect(sec).toMatch(/\| 2026-11-28 \| 5 \|.*\| 2 × Kurs Jak się uczyć \(1,098\.00 PLN\) \| 2 dostęp adm\., 1 pusty koszyk \|/)
+    expect(sec).toMatch(/\| 2026-11-27 \| 12 \|.*\| 1 × Kurs Jak się uczyć \(549\.00 PLN\) \| 1 dostęp adm\. \|/)
+    expect(sec).toMatch(/\| 2026-11-30 \| 6 \| 714\.00 PLN \| 447\.64 PLN \| 219\.02 PLN \| 74\.61 PLN \|/)
     expect(sec).toMatch(/\| 2026-11-22 \| 14 \|/)
     expect(sec).toMatch(/\| 2026-11-24 \| 13 \|/)
     const total = [...sec.matchAll(/^\| 2026-11-\d\d \| (\d+) \|/gm)].reduce((s, m) => s + Number(m[1]), 0)
-    expect(total).toBe(98)
+    expect(total).toBe(94) // 98 sales − 4 courses
+    expect(sec).toContain('Poza reklamami w zakresie: 4 zam., 2,196.00 PLN')
     expect(sec).not.toMatch(/\| 2026-11-28 \| 10 \|/)
   })
 })
