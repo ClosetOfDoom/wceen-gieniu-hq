@@ -8,7 +8,7 @@
 
 import { norm } from './publisherIntent.js'
 import { WEBINAR_MAIL_CONFIG } from './webinarMailConfig.js'
-import { buildQueue, nextVariant, nextWakeUp, warsawParts } from './webinarMail.js'
+import { nextWakeUp, warsawParts } from './webinarMail.js'
 
 const MAIL = /\b(mail\w*|e-?mail\w*|newsletter\w*|kampani\w*|wysylk\w*|campaign\w*)\b/
 const QUEUE = /\b(kolejk\w*|zaplanowan\w*|wysl\w*|wyjdzie|wychodz\w*|pojdzie|idzie|ida|queue\w*|queued|scheduled|schedul\w*|send\w*|sent|go(es)? out|o \d{1,2}|at \d{1,2}|dzis\w*|today|jutro|tomorrow|nastepn\w*|next|webinar\w*)\b/
@@ -31,7 +31,7 @@ function when(iso, today) {
 }
 
 /**
- * deps = { wix: { listRecentCampaigns, getCampaign }, store: { getState, getLog }, loadTemplates(slot) }.
+ * deps = { wix: { listRecentCampaigns, getCampaign }, automat(): Promise<adminStatus of webinar-mail-admin> }.
  * Returns the Stanley answer body ({ answerText, speechText, intent: 'webinar_mail', ... }).
  */
 export async function answerMailQueue({ deps, now = new Date(), config = WEBINAR_MAIL_CONFIG }) {
@@ -73,16 +73,17 @@ export async function answerMailQueue({ deps, now = new Date(), config = WEBINAR
 
   // 2. The automat: AUTO / PAUZA and the next template.
   try {
-    const [state, log] = await Promise.all([deps.store.getState(), deps.store.getLog()])
-    const next = nextWakeUp(now, config)
+    // deps.automat() = the status of the "Maile webinarowe" tab (adminStatus): { state, nextWakeUp, queues }.
+    // It is read through webinar-mail-admin (a v2 function), because Blobs is not available in v1 gieniu-command.
+    const status = await deps.automat()
+    const state = status?.state ?? {}
+    const next = status?.nextWakeUp ? { slot: status.nextWakeUp.slot, at: new Date(status.nextWakeUp.at) } : nextWakeUp(now, config)
     if (next) {
-      let templates = []
-      try { templates = await deps.loadTemplates(next.slot) } catch { /* reported below as an empty queue */ }
-      const q = buildQueue(next.slot, templates, log, config)
+      const q = (status?.queues ?? []).find((x) => x.slot === next.slot) ?? { next: null }
       const sendDay = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(next.at)
       const label = next.slot === 'tuesday' ? 'language webinar' : 'memory webinar'
       lines.push('', `Next automatic send (${label}): ${sendDay}, ${config.sendAtLocal}${q.next ? `, "${q.next.subject}"` : ', but the queue is EMPTY'}.`)
-      if (q.next) lines.push(`Link: ${config.slots[next.slot].variants[nextVariant(next.slot, log, config)]}`)
+      if (q.next) lines.push(`Link: ${config.slots[next.slot].variants[q.nextVariant] ?? config.slots[next.slot].variants.landing}`)
       if (!state.auto) lines.push('AUTO is OFF, so the automat will send nothing until you switch it on in the Webinar mails tab.')
       else if (state.pause) lines.push('PAUZA is ON, so the automat will send nothing until you switch it off.')
     }

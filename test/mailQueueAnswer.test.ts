@@ -24,11 +24,9 @@ const wix = {
   ],
   getCampaign: async (id: string) => ({ campaignId: id, dateScheduled: id === 'c12' ? '2026-12-01T11:00:00Z' : id === 'c07' ? '2026-12-01T06:00:00Z' : null }),
 }
-const tpl = (subject: string) => `<title>${subject}</title><a href="{{WEBINAR_URL}}">x</a>`
 const deps = (state = { auto: true, pause: false }) => ({
   wix,
-  store: { getState: async () => state, getLog: async () => [] },
-  loadTemplates: async () => [{ file: '01-x.html', html: tpl('Dziś o 18:00 pamięć') }],
+  automat: async () => ({ state, nextWakeUp: { slot: 'thursday', at: '2026-12-03T05:00:00.000Z' }, queues: [{ slot: 'thursday', next: { subject: 'Dziś o 18:00 pamięć' }, nextVariant: 'landing' }] }),
 })
 
 describe('answerMailQueue', () => {

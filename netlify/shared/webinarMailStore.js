@@ -10,7 +10,7 @@
 //
 // The in-memory twin has the same interface and is what the tests use.
 
-import { connectLambda, getStore } from '@netlify/blobs'
+import { getStore } from '@netlify/blobs'
 import { LOG_STATUS } from './webinarMailStatus.js'
 
 export const DEFAULT_STATE = Object.freeze({ auto: false, pause: false, ackedRunAt: null, autoChangedAt: null, updatedAt: null })
@@ -137,8 +137,3 @@ export function createMemoryKv(seed = {}) {
   }
 }
 
-/** The same store from a v1 (Lambda-compat) function such as gieniu-command: Blobs needs the event's context first. */
-export function createBlobStoreForLambda(event) {
-  if (event?.blobs) connectLambda(event)
-  return createBlobStore()
-}

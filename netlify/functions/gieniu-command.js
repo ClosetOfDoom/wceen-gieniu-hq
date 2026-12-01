@@ -5,7 +5,7 @@
 // Returns: { answerText, speechText, intent, confidence, dataSourcesUsed, warnings, llmUsed, llmProvider }
 
 // Funding radar snapshot (copied from dashboard.html). Only Stanley's answers use it: the FUNDING tab was removed.
-import { withStanleyAuth } from '../shared/auth.js'
+import { withStanleyAuth, TOKEN_HEADER } from '../shared/auth.js'
 import { FUNDING_RADAR } from '../shared/funding.js'
 import { readTable } from '../shared/supabaseRead.js'
 import { adScopeOf, excludedSpendSentence } from '../shared/adSpend.js'
@@ -14,9 +14,6 @@ import { businessDay, businessToday, businessDaysAgo, businessWeekStart } from '
 import { isFinanceQuestion } from '../shared/financeIntent.js'
 import { isMailQueueQuestion, answerMailQueue } from '../shared/mailQueueAnswer.js'
 import { createWixClient } from '../shared/webinarMailWix.js'
-import { createBlobStoreForLambda } from '../shared/webinarMailStore.js'
-import { loadTemplates } from '../shared/webinarMailTemplates.js'
-import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
 import { answerFinance } from '../shared/financeStanley.js'
 import { loadKnowledge, knowledgeContext } from '../shared/stanleyKnowledge.js'
 import { callOpenAI as sharedCallOpenAI, callAnthropic as sharedCallAnthropic } from '../shared/stanleyLlm.js'
@@ -2036,12 +2033,15 @@ const handlerImpl = async (event) => {
       const fail = async () => { throw new Error(e.message) }
       wix = { listRecentCampaigns: fail, getCampaign: fail }
     }
-    let store
-    try { store = createBlobStoreForLambda(event) } catch (e) {
-      const fail = async () => { throw new Error(String(e?.message ?? e)) }
-      store = { getState: fail, getLog: fail }
+    // The automat's state lives in Netlify Blobs, which this v1 function cannot read: ask the tab's v2 function (same site, same token).
+    const automat = async () => {
+      const base = process.env.URL || process.env.DEPLOY_PRIME_URL
+      if (!base) throw new Error('URL of the site unknown')
+      const res = await fetch(`${base}/.netlify/functions/webinar-mail-admin`, { headers: { [TOKEN_HEADER]: process.env.STANLEY_ACCESS_TOKEN ?? '' } })
+      if (!res.ok) throw new Error(`webinar-mail-admin HTTP ${res.status}`)
+      return res.json()
     }
-    return success(await answerMailQueue({ deps: { wix, store, loadTemplates: (slot) => loadTemplates(WEBINAR_MAIL_CONFIG.slots[slot].dir) } }))
+    return success(await answerMailQueue({ deps: { wix, automat } }))
   }
 
   const history = sanitizeHistory(ctx.history)
