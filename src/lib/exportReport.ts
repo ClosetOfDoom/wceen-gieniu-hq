@@ -24,6 +24,7 @@ import {
 import { fmtPln, fmtNum, fmtRoas } from '../utils/format'
 import type { AlertResult, TodayContext } from './alerts'
 import type { OrderWindow } from './orderWindow'
+import type { DailySeriesDay } from './ordersData'
 
 export interface ReportGoals {
   pp: GoalResult
@@ -79,6 +80,12 @@ export interface ReportInput {
   todayContext?: TodayContext | null
   /** The one order counter's verdict for this range — same numbers as the cards. */
   orderWindow?: OrderWindow | null
+  /**
+   * orders-data's per-day series (Warsaw days; no emptied carts, admin grants, lead magnets or test orders below the floor).
+   * DZIEŃ PO DNIU takes its orders and revenue from here, never from v_daily_wix_meta_performance, which counts every
+   * paid row (0 zł and 1 zł included) on the UTC day.
+   */
+  ordersSeries?: readonly DailySeriesDay[]
 }
 
 // ── formatting ───────────────────────────────────────────────────────────────
@@ -235,22 +242,49 @@ function dailySection(i: ReportInput): string {
   }
 
   const byDate = new Map(i.dailyRows.map(r => [r.date, r]))
-  const lines = datesBetween(i.from, i.to).map(date => {
+  const days = datesBetween(i.from, i.to)
+  // Orders and revenue: the ONE order counter (orders-data series, Warsaw day, sales only) — the same figures as the
+  // cards. The view's wix_orders counted 0 zł carts and 1 zł admin grants, on the UTC day.
+  const series = new Map((i.ordersSeries ?? []).map(s => [s.date, s]))
+  const partial = i.orderWindow?.partialDay ?? null
+  const seriesRevenueInRange = days.reduce((sum, d) => sum + (series.get(d)?.revenue ?? 0), 0)
+  const NON_SALE_PL: Record<string, string> = { admin_access: 'dostęp adm.', empty_cart: 'pusty koszyk', lead_magnet: 'gratis' }
+  const lines = days.map(date => {
     const r = byDate.get(date)
-    if (!r) return `| ${date} | BRAK DANYCH: v_daily_wix_meta_performance | | | | | |`
-    // meta_spend is the blended figure, so CPA = spend ÷ orders closes on the row.
-    const cpa  = r.real_cpa  ?? (r.wix_orders > 0 ? r.meta_spend / r.wix_orders : null)
-    const roas = r.real_roas ?? (r.meta_spend > 0 ? r.wix_revenue / r.meta_spend : null)
-    const excluded = r.spend_split === 'unavailable' ? 'NIEZNANE' : money(r.meta_spend_excluded ?? 0)
-    return `| ${date} | ${int(r.wix_orders)} | ${money(r.wix_revenue)} | ${money(r.meta_spend)} | ${excluded} | ${money(cpa)} | ${roasFmt(roas)} |`
+    const s = series.get(date)
+    let orders: number | null = null
+    let revenue: number | null = null
+    let note = ''
+    if (s && !s.missing) {
+      orders = s.orders
+      revenue = s.revenue
+    } else if (s?.missing) {
+      note = 'BRAK DANYCH: orders (żadnego wiersza w dobie)'
+    } else if (partial && partial.date === date && i.orderWindow) {
+      orders = partial.orders
+      revenue = Math.max(0, i.orderWindow.revenue - seriesRevenueInRange)
+      note = `w toku (do ${String(partial.hour).padStart(2, '0')}:00)`
+    } else {
+      note = 'BRAK DANYCH: orders-data (seria dzienna)'
+    }
+    const ns = s?.nonSale ?? {}
+    const nonSale = Object.entries(ns).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${NON_SALE_PL[k] ?? k}`)
+    if ((s?.belowFloor?.orders ?? 0) > 0) nonSale.push(`${s!.belowFloor!.orders} poniżej 5 zł`)
+    const spend = r ? r.meta_spend : null
+    const cpa  = spend != null && orders != null && orders > 0 ? spend / orders : null
+    const roas = spend != null && spend > 0 && revenue != null ? revenue / spend : null
+    const excluded = !r ? 'BRAK' : r.spend_split === 'unavailable' ? 'NIEZNANE' : money(r.meta_spend_excluded ?? 0)
+    return `| ${date} | ${orders == null ? note : int(orders)} | ${revenue == null ? 'BRAK' : money(revenue)} | ${spend == null ? 'BRAK DANYCH: v_daily_wix_meta_performance' : money(spend)} | ${excluded} | ${money(cpa)} | ${roasFmt(roas)} | ${nonSale.length ? nonSale.join(', ') : '—'}${orders != null && note ? ` (${note})` : ''} |`
   })
 
   return [
     '## DZIEŃ PO DNIU',
     '',
-    '| data | zam. | przychód | ad spend (blended) | wyłączone | CPA | ROAS |',
-    '| --- | --- | --- | --- | --- | --- | --- |',
+    '| data | zam. | przychód | ad spend (blended) | wyłączone | CPA | ROAS | poza sprzedażą (nie liczone) |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
     ...lines,
+    '',
+    'Zamówienia i przychód: doba polska, ten sam licznik co karty (orders-data). Puste koszyki (0 zł), dostępy administracyjne (1 zł) i zamówienia poniżej 5 zł nie są zamówieniami — stoją w ostatniej kolumnie.',
   ].join('\n')
 }
 

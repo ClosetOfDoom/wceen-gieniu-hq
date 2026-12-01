@@ -1681,6 +1681,7 @@ export default function App() {
       prevPerf: aggregatePerf(prevTrendRows),
       orderWindow,
       dailyRows: trendRows,
+      ordersSeries: dailySeries,
       profit: profitData,
       cpa: cpaBlended,
       roas: roasBlended,
@@ -1709,7 +1710,7 @@ export default function App() {
     range, rangeFrom, rangeTo, rangeSub, displayPerf, prevTrendRows, trendRows,
     profitData, cpaBlended, roasBlended, campaignRows, campaignDailyRows, campaignFetchError, metaRangeReach,
     ppGoal, revGoal, cpaGoalRes, roasGoalRes, ppOrdersRange, ppExpected,
-    rangeTargetDays, goalDaysIn, alerts, todayCtx,
+    rangeTargetDays, goalDaysIn, alerts, todayCtx, dailySeries,
   ])
 
   // ── Render ───────────────────────────────────────────────────────────────────

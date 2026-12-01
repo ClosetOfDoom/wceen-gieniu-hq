@@ -121,8 +121,38 @@ describe('day-by-day', () => {
     // 16th absent from the view entirely.
     const rows = [day('2026-09-15', 10, 1000, 400), day('2026-09-17', 12, 1200, 420)]
     const r = buildReport(input({ range: 'week', from: '2026-09-15', to: '2026-09-17', dailyRows: rows }))
-    expect(r).toContain('| 2026-09-16 | BRAK DANYCH: v_daily_wix_meta_performance |')
+    // Orders now come from the orders-data series (none given here) and spend from the view: both gaps are named.
+    expect(r).toMatch(/\| 2026-09-16 \| BRAK DANYCH: orders-data \(seria dzienna\) \| BRAK \| BRAK DANYCH: v_daily_wix_meta_performance \|/)
     expect(r).toContain('- brak wiersza w v_daily_wix_meta_performance: 2026-09-16')
+  })
+
+  // 22–30.11.2026, real: the view counted 102 paid rows (UTC day, 0 zł and 1 zł included); the sales were 98.
+  // 27.11: 1 admin grant; 28.11: 2 admin grants + 1 emptied cart; one order of 23.11 and one of 24.11 sat on the previous UTC day.
+  it('takes orders and revenue from the one counter (Warsaw day, sales only), shows the non-sales apart', () => {
+    const view: Array<[string, number, number, number]> = [
+      // v_daily_wix_meta_performance as read on 2026-12-01 (orders, revenue, blended spend)
+      ['2026-11-22', 15, 1780, 510.92], ['2026-11-23', 11, 1309, 468.44], ['2026-11-24', 12, 1428, 476.55], ['2026-11-25', 17, 2018, 454.95],
+      ['2026-11-26', 11, 1309, 461.06], ['2026-11-27', 14, 1973, 448.12], ['2026-11-28', 10, 1695, 469.19], ['2026-11-29', 6, 1144, 507.96], ['2026-11-30', 6, 714, 666.66],
+    ]
+    const real: Array<[string, number, number, Record<string, number>]> = [
+      ['2026-11-22', 14, 1661, {}], ['2026-11-23', 11, 1309, {}], ['2026-11-24', 13, 1547, {}], ['2026-11-25', 17, 2018, {}],
+      ['2026-11-26', 11, 1309, {}], ['2026-11-27', 13, 1972, { admin_access: 1 }], ['2026-11-28', 7, 1693, { admin_access: 2, empty_cart: 1 }],
+      ['2026-11-29', 6, 1144, {}], ['2026-11-30', 6, 714, {}],
+    ]
+    const r = buildReport(input({
+      range: 'week', from: '2026-11-22', to: '2026-11-30',
+      dailyRows: view.map(([d, o, rev, spend]) => day(d, o, rev, spend)),
+      ordersSeries: real.map(([date, orders, revenue, nonSale]) => ({ date, orders, revenue, missing: false, hourly: [], nonSale })) as never,
+    }))
+    const sec = r.slice(r.indexOf('## DZIEŃ PO DNIU'), r.indexOf('##', r.indexOf('## DZIEŃ PO DNIU') + 3))
+    console.log(sec)
+    expect(sec).toMatch(/\| 2026-11-28 \| 7 \|.*\| 2 dostęp adm\., 1 pusty koszyk \|/)
+    expect(sec).toMatch(/\| 2026-11-27 \| 13 \|.*\| 1 dostęp adm\. \|/)
+    expect(sec).toMatch(/\| 2026-11-22 \| 14 \|/)
+    expect(sec).toMatch(/\| 2026-11-24 \| 13 \|/)
+    const total = [...sec.matchAll(/^\| 2026-11-\d\d \| (\d+) \|/gm)].reduce((s, m) => s + Number(m[1]), 0)
+    expect(total).toBe(98)
+    expect(sec).not.toMatch(/\| 2026-11-28 \| 10 \|/)
   })
 })
 
