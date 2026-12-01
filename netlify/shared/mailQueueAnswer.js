@@ -73,6 +73,7 @@ export async function answerMailQueue({ deps, message = "", now = new Date(), co
   }
 
   // 2. The automat: AUTO / PAUZA and the next template.
+  let nextSend = null
   try {
     // deps.automat() = the status of the "Maile webinarowe" tab (adminStatus): { state, nextWakeUp, queues }.
     // It is read through webinar-mail-admin (a v2 function), because Blobs is not available in v1 gieniu-command.
@@ -80,6 +81,7 @@ export async function answerMailQueue({ deps, message = "", now = new Date(), co
     const state = status?.state ?? {}
     const next = status?.nextWakeUp ? { slot: status.nextWakeUp.slot, at: new Date(status.nextWakeUp.at) } : nextWakeUp(now, config)
     if (next) {
+      nextSend = next
       const q = (status?.queues ?? []).find((x) => x.slot === next.slot) ?? { next: null }
       const sendDay = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(next.at)
       const label = next.slot === 'tuesday' ? 'language webinar' : 'memory webinar'
@@ -92,27 +94,52 @@ export async function answerMailQueue({ deps, message = "", now = new Date(), co
     gaps.push(`webinar-mail automat (${String(e?.message ?? e).slice(0, 120)})`)
   }
 
-  // 3. Who sends and who receives — answered from Wix, also when the question asks to change it (a change of a
-  //    published campaign is not done from the Q&A: the state is given, and where it is changed).
-  if (/\b(adresat\w*|odbiorc\w*|nadawc\w*|recipient\w*|sender\w*)\b/.test(norm(message ?? ''))) {
+  // 3. Who sends and who receives. The question is answered FIRST, from the config the automat uses (the sender name is
+  //    per webinar and set in Wix right before each publish) — not with Wix's current name, which is simply whatever the
+  //    last send set (2026-12-01: asked "the Thursday sender is Marek Szurawski, do you know?", Stanley printed
+  //    "Sender name in Wix: Filip Dąbrowski" under the queue status and never answered).
+  const q = norm(message ?? '')
+  const lead = []
+  let leadSpeech = null
+  const asksSender = /\b(nadawc\w*|sender\w*|od kogo|from whom|wysyla\w*|sends?)\b/.test(q)
+  const asksRecipients = /\b(adresat\w*|odbiorc\w*|recipient\w*|do kogo)\b/.test(q)
+  if (asksSender || asksRecipients) {
+    const slot = /\b(czwart\w*|thursday|pamie\w*|memory)\b/.test(q) ? 'thursday'
+      : /\b(wtor\w*|tuesday|jezyk\w*|language)\b/.test(q) ? 'tuesday'
+      : nextSend?.slot ?? 'thursday'
+    const label = slot === 'tuesday' ? 'Tuesday (language webinar)' : 'Thursday (memory webinar)'
+    const fromName = config.slots[slot].fromName
+    let current = null
+    let count = null
     try {
-      const [sender, count] = await Promise.all([
+      ;[current, count] = await Promise.all([
         deps.wix.getSenderName ? deps.wix.getSenderName() : null,
         deps.wix.countEmailSubscribers ? deps.wix.countEmailSubscribers() : null,
       ])
-      lines.push('', `Sender name in Wix: ${sender ?? 'NO DATA'}. Recipients of every webinar mail: ${config.audience.name}${Number.isInteger(count) ? `, ${count} contacts now` : ''}.`)
-      lines.push('A published Wix campaign is not changed from here, sir: that is done in the Webinar mails tab (or by Claude in the repo) at least 30 minutes before its send time.')
     } catch (e) {
       gaps.push(`Wix sender / recipients (${String(e?.message ?? e).slice(0, 120)})`)
     }
+    if (asksSender) {
+      const named = Object.values(config.slots).map((s) => s.fromName).find((n) => q.includes(norm(n)))
+      const opener = named && norm(named) !== norm(fromName) ? `No, sir: the ${label} mail is set to go out from "${fromName}", not "${named}".` : `Yes, sir. The ${label} mail goes out from "${fromName}".`
+      lead.push(`${opener} The automat sets that sender name in Wix right before it publishes the mail and checks it by reading it back.`)
+      if (current && norm(current) !== norm(fromName)) lead.push(`Wix shows "${current}" right now only because the last send set it; it changes to "${fromName}" at the ${slot === 'tuesday' ? 'Tuesday' : 'Thursday'} publish.`)
+      leadSpeech = `${opener.startsWith('No') ? 'No, sir.' : 'Yes, sir.'} The ${slot === 'tuesday' ? 'Tuesday' : 'Thursday'} mail goes out from ${fromName}.`
+    }
+    if (asksRecipients) {
+      lead.push(`Recipients of every webinar mail: ${config.audience.name}${Number.isInteger(count) ? `, ${count} contacts now` : ''}.`)
+      leadSpeech = leadSpeech ?? `Every webinar mail goes to the e-mail subscribers${Number.isInteger(count) ? `, ${count} contacts now` : ''}, sir.`
+    }
+    if (/\b(zmie\w*|chang\w*|ustaw\w*|set)\b/.test(q)) lead.push('A mail already published in Wix is changed in the Webinar mails tab (or by Claude in the repo) at least 30 minutes before its send time.')
+    lead.push('')
   }
 
   if (gaps.length) lines.push('', `NO DATA: ${gaps.join('; ')}.`)
-  const answerText = lines.join('\n').trim()
+  const answerText = [...lead, ...lines].join('\n').trim()
   const first = scheduled[0]
-  const speechText = first
+  const speechText = leadSpeech ?? (first
     ? `Yes, sir. ${scheduled.length === 1 ? 'One mail is' : `${scheduled.length} mails are`} scheduled. The first goes out ${first.at ? when(first.at, today) : 'at an unknown time'}.`
-    : gaps.length ? 'I could not read the mail queue, sir. The details are on screen.' : 'No, sir. Nothing is scheduled in Wix right now.'
+    : gaps.length ? 'I could not read the mail queue, sir. The details are on screen.' : 'No, sir. Nothing is scheduled in Wix right now.')
   return {
     answerText, speechText, intent: 'webinar_mail', confidence: 1, language: 'en',
     dataSourcesUsed: ['wix-email-marketing', 'webinar-mail'], warnings: gaps, llmUsed: false,

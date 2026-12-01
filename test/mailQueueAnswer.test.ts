@@ -63,11 +63,28 @@ describe('typos and who-gets-it questions are answered from data, never refused'
   it('"w tym mailu zalplanowanym adresatem mam być ja" is a mail question (typo included)', () => {
     expect(isMailQueueQuestion('w tym mailu zalplanowanym adresatem mam być ja - filip dąbrowski')).toBe(true)
   })
-  it('sender and recipients come from Wix, with where a change is made', async () => {
+  it('a recipients question is answered first, with the live count from Wix', async () => {
     const d = { ...deps(), wix: { ...wix, getSenderName: async () => 'Filip Dąbrowski', countEmailSubscribers: async () => 2496 } }
     const r = await answerMailQueue({ deps: d as never, message: 'kto jest adresatem maila o 12?', now: NOW })
-    expect(r.answerText).toContain('Sender name in Wix: Filip Dąbrowski')
+    expect(r.answerText.split('\n')[0]).toBe('Recipients of every webinar mail: Subskrybenci e-mail (SUBSCRIBED + VALID), 2496 contacts now.')
     expect(r.answerText).toContain('2496 contacts now')
     expect(r.answerText).not.toMatch(/cannot assist|afraid/i)
+  })
+})
+
+describe('the sender question is answered first, from the per-webinar sender (2026-12-01)', () => {
+  const d = (current: string) => ({ ...deps(), wix: { ...wix, getSenderName: async () => current, countEmailSubscribers: async () => 2489 } })
+  it('"nadawcą maila w czwartek ma być marek szurawski, wiesz o tym?" → Yes, Marek Szurawski, and why Wix shows Filip now', async () => {
+    const msg = 'nadawcą maila w czwartek ma być marek szurawski, wiesz o tym?'
+    expect(isMailQueueQuestion(msg)).toBe(true)
+    const r = await answerMailQueue({ deps: d('Filip Dąbrowski') as never, message: msg, now: NOW })
+    expect(r.answerText.split('\n')[0]).toBe('Yes, sir. The Thursday (memory webinar) mail goes out from "Marek Szurawski". The automat sets that sender name in Wix right before it publishes the mail and checks it by reading it back.')
+    expect(r.answerText).toContain('Wix shows "Filip Dąbrowski" right now only because the last send set it')
+    expect(r.speechText).toBe('Yes, sir. The Thursday mail goes out from Marek Szurawski.')
+    expect(r.answerText.indexOf('Yes, sir.')).toBeLessThan(r.answerText.indexOf('Already sent today'))
+  })
+  it('a wrong name is corrected', async () => {
+    const r = await answerMailQueue({ deps: d('Marek Szurawski') as never, message: 'nadawcą maila we wtorek jest marek szurawski?', now: NOW })
+    expect(r.answerText.split('\n')[0]).toMatch(/^No, sir: the Tuesday \(language webinar\) mail is set to go out from "Filip Dąbrowski", not "Marek Szurawski"\./)
   })
 })
