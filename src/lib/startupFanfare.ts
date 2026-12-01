@@ -10,8 +10,7 @@
 // gesture doesn't instantly kill it.
 
 import { suppressAmbient } from './ambient'
-
-let started = false // once-per-open guard (module scope = cleared on full reload)
+import { claimOncePerSession } from './oncePerSession'
 
 const TARGET_VOL = 0.3      // subtle
 const STOP_AT_SEC = 6       // play only the first 6 s
@@ -19,9 +18,9 @@ const FADE_MS = 300         // gentle fade-out length just before the hard stop
 const STOP_EVENTS: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart']
 
 export function playStartupFanfare(): void {
-  if (started) return
-  started = true
   if (typeof window === 'undefined') return
+  // Once per tab session, like the intro it plays with (a watcher reload must not replay it).
+  if (!claimOncePerSession('fanfare')) return
 
   const audio = new Audio('/Fanfares.mp3')
   audio.volume = TARGET_VOL

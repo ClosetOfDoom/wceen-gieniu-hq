@@ -11,7 +11,8 @@ import { WEBINAR_MAIL_CONFIG } from './webinarMailConfig.js'
 import { nextWakeUp, warsawParts } from './webinarMail.js'
 
 const MAIL = /\b(mail\w*|e-?mail\w*|newsletter\w*|kampani\w*|wysylk\w*|campaign\w*)\b/
-const QUEUE = /\b(kolejk\w*|zaplanowan\w*|wysl\w*|wyjdzie|wychodz\w*|pojdzie|idzie|ida|queue\w*|queued|scheduled|schedul\w*|send\w*|sent|go(es)? out|o \d{1,2}|at \d{1,2}|dzis\w*|today|jutro|tomorrow|nastepn\w*|next|webinar\w*)\b/
+// Typos count ("zalplanowanym", 2026-12-01), and so do questions about who sends / who gets it.
+const QUEUE = /\b(kolejk\w*|za\w?planowan\w*|adresat\w*|odbiorc\w*|nadawc\w*|recipient\w*|sender\w*|temat\w*|subject\w*|wysl\w*|wyjdzie|wychodz\w*|pojdzie|idzie|ida|queue\w*|queued|scheduled|schedul\w*|send\w*|sent|go(es)? out|o \d{1,2}|at \d{1,2}|dzis\w*|today|jutro|tomorrow|nastepn\w*|next|webinar\w*)\b/
 // Inbox questions ("unread mails", "maile od klientów") are not about outgoing campaigns.
 const INBOX = /\b(skrzynk\w*|inbox|nieprzeczytan\w*|unread|od klient\w*|from customers|odpowiedz\w* na mail|reply)\b/
 
@@ -34,7 +35,7 @@ function when(iso, today) {
  * deps = { wix: { listRecentCampaigns, getCampaign }, automat(): Promise<adminStatus of webinar-mail-admin> }.
  * Returns the Stanley answer body ({ answerText, speechText, intent: 'webinar_mail', ... }).
  */
-export async function answerMailQueue({ deps, now = new Date(), config = WEBINAR_MAIL_CONFIG }) {
+export async function answerMailQueue({ deps, message = "", now = new Date(), config = WEBINAR_MAIL_CONFIG }) {
   const today = warsawParts(now).date
   const lines = []
   const gaps = []
@@ -89,6 +90,21 @@ export async function answerMailQueue({ deps, now = new Date(), config = WEBINAR
     }
   } catch (e) {
     gaps.push(`webinar-mail automat (${String(e?.message ?? e).slice(0, 120)})`)
+  }
+
+  // 3. Who sends and who receives — answered from Wix, also when the question asks to change it (a change of a
+  //    published campaign is not done from the Q&A: the state is given, and where it is changed).
+  if (/\b(adresat\w*|odbiorc\w*|nadawc\w*|recipient\w*|sender\w*)\b/.test(norm(message ?? ''))) {
+    try {
+      const [sender, count] = await Promise.all([
+        deps.wix.getSenderName ? deps.wix.getSenderName() : null,
+        deps.wix.countEmailSubscribers ? deps.wix.countEmailSubscribers() : null,
+      ])
+      lines.push('', `Sender name in Wix: ${sender ?? 'NO DATA'}. Recipients of every webinar mail: ${config.audience.name}${Number.isInteger(count) ? `, ${count} contacts now` : ''}.`)
+      lines.push('A published Wix campaign is not changed from here, sir: that is done in the Webinar mails tab (or by Claude in the repo) at least 30 minutes before its send time.')
+    } catch (e) {
+      gaps.push(`Wix sender / recipients (${String(e?.message ?? e).slice(0, 120)})`)
+    }
   }
 
   if (gaps.length) lines.push('', `NO DATA: ${gaps.join('; ')}.`)

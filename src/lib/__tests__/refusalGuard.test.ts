@@ -218,11 +218,12 @@ describe('buildRefusal', () => {
     expect(validateRefusal(buildRefusal(PAYMENT_Q)).valid).toBe(true)
   })
 
-  it('names the column, a real source, and what Fifi must do', () => {
+  it('names the column, a real source, and how to collect it — as a NO DATA line, never a refusal', () => {
     const out = buildRefusal(PAYMENT_Q)
     expect(out).toContain('orders.payment_method')
     expect(out).toMatch(/Wix|Stripe/)
-    expect(out).toContain('Fifi must')
+    expect(out).toMatch(/^NO DATA: /)
+    expect(out).toContain('To collect it:')
     expect(TABLE_COLUMN_RE.test(out)).toBe(true)
   })
 
@@ -259,4 +260,23 @@ describe('non-refusals are none of the guard business', () => {
       expect(enforceRefusal(a, 'how are we doing today?')).toBe(a)
     })
   }
+})
+
+// Filip 2026-12-01: "odpowiadaj z danych albo NO DATA, nigdy nie odmawiaj".
+describe('never a bare refusal', () => {
+  it('"I\'m afraid I cannot assist with that, sir." never reaches the screen: it becomes a NO DATA line', () => {
+    const out = enforceRefusal("I'm afraid I cannot assist with that, sir.", 'zrób mi coś dziwnego')
+    expect(out).toMatch(/^NO DATA: /)
+    expect(out).not.toMatch(/cannot assist|afraid/i)
+  })
+  it('a question with no known gap does not get an invented column ("orders does not exist" was false)', () => {
+    const out = buildRefusal('zrób mi coś dziwnego')
+    expect(out).toMatch(/^NO DATA: /)
+    expect(out).not.toContain('orders does not exist')
+    expect(out).not.toContain('Fifi must')
+  })
+  it('an answer with figures is left alone', () => {
+    const a = 'Revenue today: 1,309 PLN from 11 orders, sir.'
+    expect(enforceRefusal(a, 'ile dziś przychodu?')).toBe(a)
+  })
 })

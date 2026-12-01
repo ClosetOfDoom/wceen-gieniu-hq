@@ -735,6 +735,6 @@ describe('kontrola liczb i sekcji (czyste funkcje)', () => {
 describe('refusalGuard a odpowiedzi finansowe', () => {
   it('dlaczego odpowiedź finansowa omija angielski guard: polskie „zwroty” zostałyby przepisane na „field is not in the database”', () => {
     const answer = 'Zwroty Stripe za wrzesień: 400,00 zł (2,2% brutto).'
-    expect(enforceRefusal(answer, 'zwroty Stripe za wrzesień')).toContain('That field is not in the database')
+    expect(enforceRefusal(answer, 'zwroty Stripe za wrzesień')).toMatch(/^NO DATA: /)
   })
 })

@@ -67,6 +67,9 @@ export const REFUSAL_RE = new RegExp(
     'do(?:es)? not exist',
     'no such (?:column|field|table)',
     "(?:cannot|can't|could not|couldn't|unable to)\\s+(?:tell|say|report|answer|provide|give|show|break down)",
+    // A plain refusal with no data at all (2026-12-01: "I'm afraid I cannot assist with that, sir." reached the screen).
+    "(?:cannot|can't|could not|couldn't|unable to|not able to)\\s+(?:assist|help)",
+    "(?:i\\s+)?(?:must|have to)\\s+decline",
   ].join('|'),
   'i',
 )
@@ -236,7 +239,7 @@ const GENERIC_GAP: KnownGap = {
   column: 'orders',
   state: 'missing-column',
   source: 'not collected by the Wix→Supabase sync',
-  action: 'name the exact field you need so it can be added to the Make mapping and given a column in Supabase',
+  action: 'say which figure you need, sir, and I will name the table it would live in',
   confirmed: true,
 }
 
@@ -289,9 +292,19 @@ export function answerAddressesTopic(text: string, gap: KnownGap): boolean {
   return false
 }
 
-/** The replacement refusal — Stanley's voice, and always complete. */
+/**
+ * The replacement — never a refusal, always a NO DATA line (Filip 2026-12-01: "odpowiadaj z danych albo NO DATA,
+ * nigdy nie odmawiaj"). A known gap names its table.column, its real source and how to collect it. A question that
+ * matches no known gap does NOT get a made-up column (it used to say "orders does not exist", which is false): it
+ * names the sources Stanley actually has.
+ */
 export function buildRefusal(question: string): string {
-  const g = KNOWN_GAPS.find((x) => x.match.test(question)) ?? GENERIC_GAP
+  const g = KNOWN_GAPS.find((x) => x.match.test(question))
+  if (!g) {
+    return 'NO DATA: none of my sources answers this, sir — I read orders, meta_ads_daily, v_daily_wix_meta_performance, '
+      + 'Wix email campaigns and the webinar-mail automat, and none of them carries it. '
+      + `To collect it: ${GENERIC_GAP.action}.`
+  }
   const state =
     g.state === 'missing-column'
       ? `${g.column} does not exist`
@@ -299,9 +312,9 @@ export function buildRefusal(question: string): string {
         ? `${g.column} exists but nothing writes to it`
         : `${g.column} stops on 2026-08-14`
   return (
-    `That field is not in the database, sir — ${state}. ` +
+    `NO DATA: ${state}, sir. ` +
     `${g.source[0].toUpperCase()}${g.source.slice(1)}. ` +
-    `To have it on the dashboard, Fifi must ${g.action}.`
+    `To collect it: ${g.action}.`
   )
 }
 

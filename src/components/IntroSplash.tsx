@@ -6,10 +6,7 @@
 // prefers-reduced-motion → static title + Stanley, quick auto-dismiss, no motion.
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-
-// Once-per-open guard. Module scope = reset only on a full page load, never on
-// data refresh or tab navigation within the SPA.
-let alreadyPlayed = false
+import { claimOncePerSession } from '../lib/oncePerSession'
 
 // ── Nadwodne rośliny — cattails (pałki wodne / typha) + reeds, as dark
 //    silhouettes. Green appears ONLY here, as natural waterside plants. ──────────
@@ -55,11 +52,8 @@ export function IntroSplash() {
   const reduced = typeof window !== 'undefined'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  const [visible, setVisible] = useState(() => {
-    if (alreadyPlayed) return false
-    alreadyPlayed = true
-    return true
-  })
+  // Once per tab session: a reload by the build watcher or a pull-to-refresh must not bring it back.
+  const [visible, setVisible] = useState(() => claimOncePerSession('intro'))
   const [exiting, setExiting] = useState(false)
   const doneRef = useRef(false)
 

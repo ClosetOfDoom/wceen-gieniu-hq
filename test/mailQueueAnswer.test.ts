@@ -58,3 +58,16 @@ describe('"already sent today" sees through Wix tracking links (07:00 mail of 20
     expect((await findSendsToday({ slot: 'tuesday', today: '2026-12-01', wix: w as never })).map((c) => c.campaignId)).toEqual(['c07'])
   })
 })
+
+describe('typos and who-gets-it questions are answered from data, never refused', () => {
+  it('"w tym mailu zalplanowanym adresatem mam być ja" is a mail question (typo included)', () => {
+    expect(isMailQueueQuestion('w tym mailu zalplanowanym adresatem mam być ja - filip dąbrowski')).toBe(true)
+  })
+  it('sender and recipients come from Wix, with where a change is made', async () => {
+    const d = { ...deps(), wix: { ...wix, getSenderName: async () => 'Filip Dąbrowski', countEmailSubscribers: async () => 2496 } }
+    const r = await answerMailQueue({ deps: d as never, message: 'kto jest adresatem maila o 12?', now: NOW })
+    expect(r.answerText).toContain('Sender name in Wix: Filip Dąbrowski')
+    expect(r.answerText).toContain('2496 contacts now')
+    expect(r.answerText).not.toMatch(/cannot assist|afraid/i)
+  })
+})

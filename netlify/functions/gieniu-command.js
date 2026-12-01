@@ -1919,9 +1919,14 @@ descriptive — quote it verbatim, never compute days-left from it, and flag PAS
 items as such. ABSOLUTE: never invent a programme, amount, deadline or funder outside this
 list. If asked about a programme that is not in the radar, say plainly it is not in the radar.
 
-━━━ NO EMPTY REFUSAL ━━━
-A refusal is permitted ONLY when it names the missing field or source. Before saying
-you cannot answer, SEARCH the context — if the datum is there, use it.
+━━━ DATA OR NO DATA — NEVER REFUSE ━━━
+Every answer is EITHER figures from the context OR a line that starts with "NO DATA:" and names
+the missing table, field or source. There is no third kind of answer. Never decline, never say
+you cannot assist or help, never apologise instead of answering. Before writing NO DATA, SEARCH
+the context — if the datum is there, use it. When asked to DO something you cannot do from here
+(change a campaign, send a mail), give the current state from the data and say where it is changed.
+  ALLOWED: "NO DATA: meta_ads_daily has no rows for 2026-08-19, sir — the sync has not run."
+  BANNED:  "I'm afraid I cannot assist with that, sir."
   ALLOWED: "I do not have frequency for these creatives, sir."
   ALLOWED: "meta_ads_daily has no rows for 2026-08-19, sir — the sync has not run."
   ALLOWED: "orders carry no UTM, so revenue per creative cannot be attributed, sir."
@@ -2041,7 +2046,7 @@ const handlerImpl = async (event) => {
       if (!res.ok) throw new Error(`webinar-mail-admin HTTP ${res.status}`)
       return res.json()
     }
-    return success(await answerMailQueue({ deps: { wix, automat } }))
+    return success(await answerMailQueue({ deps: { wix, automat }, message }))
   }
 
   const history = sanitizeHistory(ctx.history)
