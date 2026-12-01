@@ -343,36 +343,39 @@ describe('subject validator', () => {
 
 // ── Link variants alternate per slot ─────────────────────────────────────────────
 
-describe('link variants alternate per slot', () => {
-  it('landing, clickmeeting, landing, clickmeeting… and the log keeps variant + campaign id', async () => {
+describe('link variants', () => {
+  it('Tuesday (language webinar) links ONLY the landing page, every time', async () => {
+    expect(Object.keys(CFG.slots.tuesday.variants)).toEqual(['landing'])
+    expect(CFG.slots.tuesday.variants.landing).toBe('https://www.wceen.com/webinar-jezyk-w-17h')
     const s = setup()
     for (const d of ['2026-12-01', '2026-12-08', '2026-12-15', '2026-12-22']) await run(s, new Date(`${d}T05:00:00Z`))
     const log = await s.store.getLog()
-    expect(log.map((e) => e.variant)).toEqual(['landing', 'clickmeeting', 'landing', 'clickmeeting'])
-    expect(log.every((e) => /^camp-\d+$/.test(String(e.campaignId)))).toBe(true)
-    expect(s.calls.create.mock.calls[0][0].html).toContain(CFG.slots.tuesday.variants.landing)
-    expect(s.calls.create.mock.calls[1][0].html).toContain(CFG.slots.tuesday.variants.clickmeeting)
-    expect(s.calls.create.mock.calls[1][0].html).not.toContain('{{WEBINAR_URL}}')
+    expect(log.map((e) => e.variant)).toEqual(['landing', 'landing', 'landing', 'landing'])
+    expect(log.every((e) => /^camp-[0-9]+$/.test(String(e.campaignId)))).toBe(true)
+    for (const c of s.calls.create.mock.calls) {
+      expect(c[0].html).toContain('https://www.wceen.com/webinar-jezyk-w-17h')
+      expect(c[0].html).not.toMatch(/clickmeeting|[{][{]WEBINAR_URL[}][}]/)
+    }
   })
 
-  it('the two slots alternate independently', async () => {
+  it('Thursday still alternates landing / ClickMeeting, independently of Tuesday', async () => {
     const s = setup()
     await run(s, new Date('2026-12-01T05:00:00Z')) // Tue → landing
     await run(s, new Date('2026-12-03T05:00:00Z')) // Thu → landing (its own first)
-    await run(s, new Date('2026-12-08T05:00:00Z')) // Tue → clickmeeting
+    await run(s, new Date('2026-12-10T05:00:00Z')) // Thu → clickmeeting
     const log = await s.store.getLog()
-    expect(log.map((e) => `${e.slot}:${e.variant}`)).toEqual(['tuesday:landing', 'thursday:landing', 'tuesday:clickmeeting'])
+    expect(log.map((e) => `${e.slot}:${e.variant}`)).toEqual(['tuesday:landing', 'thursday:landing', 'thursday:clickmeeting'])
     expect(CFG.slots.thursday.variants.landing).toBe('https://www.wceen.com/darmowy-webinar')
-    expect(CFG.slots.tuesday.variants.landing).toBe('https://www.wceen.com/webinar-jezyk-w-17h')
   })
 
   it('a failed or dry run does not move the alternation', () => {
     const log: LogEntry[] = [
-      { key: '2026-12-01-tuesday', date: '2026-12-01', slot: 'tuesday', variant: 'landing', templateFile: 'x', subject: 's', status: 'scheduled' },
-      { key: '2026-12-08-tuesday', date: '2026-12-08', slot: 'tuesday', variant: 'clickmeeting', templateFile: 'y', subject: 's', status: 'failed' },
-      { key: '2026-12-15-tuesday', date: '2026-12-15', slot: 'tuesday', variant: 'clickmeeting', templateFile: 'z', subject: 's', status: 'scheduled', dryRun: true },
+      { key: '2026-12-03-thursday', date: '2026-12-03', slot: 'thursday', variant: 'landing', templateFile: 'x', subject: 's', status: 'scheduled' },
+      { key: '2026-12-10-thursday', date: '2026-12-10', slot: 'thursday', variant: 'clickmeeting', templateFile: 'y', subject: 's', status: 'failed' },
+      { key: '2026-12-17-thursday', date: '2026-12-17', slot: 'thursday', variant: 'clickmeeting', templateFile: 'z', subject: 's', status: 'scheduled', dryRun: true },
     ]
-    expect(nextVariant('tuesday', log)).toBe('clickmeeting')
+    expect(nextVariant('thursday', log)).toBe('clickmeeting')
+    expect(nextVariant('tuesday', log)).toBe('landing')
   })
 })
 
@@ -532,14 +535,14 @@ describe('admin actions', () => {
   it('send-test uses the SAME create+publish path, to exactly the one test contact, sendAt >= 30 min ahead', async () => {
     const s = setup()
     const now = new Date('2026-11-19T15:00:20Z')
-    const r = await adminAction({ action: 'send-test', body: { slot: 'tuesday', variant: 'clickmeeting' }, deps: s.deps, now })
-    expect(r).toMatchObject({ ok: true, test: true, to: 'fundacjawceen@gmail.com', contactId: 'df6fa121-fe39-426b-bc1b-fc8734bd0812', variant: 'clickmeeting', template: '01-t.html' })
+    const r = await adminAction({ action: 'send-test', body: { slot: 'tuesday', variant: 'landing' }, deps: s.deps, now })
+    expect(r).toMatchObject({ ok: true, test: true, to: 'fundacjawceen@gmail.com', contactId: 'df6fa121-fe39-426b-bc1b-fc8734bd0812', variant: 'landing', template: '01-t.html' })
     expect(s.calls.create).toHaveBeenCalledTimes(1); expect(s.calls.publish).toHaveBeenCalledTimes(1)
     const pub = s.calls.publish.mock.calls[0][1]
     expect(pub.audience).toEqual({ contactIds: [CFG.testContactId] })
     expect(pub.audience).not.toHaveProperty('labelIds')
     expect((new Date(pub.sendAt).getTime() - now.getTime()) / 60000).toBeGreaterThanOrEqual(30)
-    expect(s.calls.create.mock.calls[0][0].html).toContain(CFG.slots.tuesday.variants.clickmeeting)
+    expect(s.calls.create.mock.calls[0][0].html).toContain(CFG.slots.tuesday.variants.landing)
     expect(s.calls.create.mock.calls[0][0].html).not.toContain('{{WEBINAR_URL}}')
     expect((await adminAction({ action: 'nope', body: {}, deps: s.deps })).ok).toBe(false)
   })
@@ -547,7 +550,7 @@ describe('admin actions', () => {
   it('send-test does not use the template up and does not move the link variant (logged as TEST)', async () => {
     const s = setup()
     await adminAction({ action: 'send-test', body: { slot: 'tuesday', variant: 'landing' }, deps: s.deps })
-    await adminAction({ action: 'send-test', body: { slot: 'tuesday', variant: 'clickmeeting' }, deps: s.deps })
+    await adminAction({ action: 'send-test', body: { slot: 'thursday', variant: 'clickmeeting' }, deps: s.deps })
     const log = await s.store.getLog()
     expect(log).toHaveLength(2)
     expect(log.every((e) => e.test === true && e.status === 'test' && e.key.startsWith('TEST-'))).toBe(true)

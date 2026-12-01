@@ -8,7 +8,7 @@ Wtorek: webinar językowy, czwartek: webinar pamięciowy, oba o 18:00. Zakładka
    O 06:00 czasu warszawskiego pracuje tylko jedno z tych uruchomień: latem (CEST) 04:00 UTC, zimą (CET) 05:00 UTC.
    Drugie kończy się od razu (`not-wake-hour`). Jeden wyraz cron z dwiema godzinami zastępuje „dwa crony”: Netlify daje jeden harmonogram na funkcję.
 2. Bierze **następny niewysłany, poprawny szablon** slotu z `webinar-mails/<slot>/` (kolejność po nazwie pliku, bez zawijania).
-3. Wybiera wariant linku zapisu: naprzemiennie `landing` i `clickmeeting` (osobno dla każdego slotu).
+3. Wybiera wariant linku zapisu. Wtorek (webinar językowy): ZAWSZE tylko strona `https://www.wceen.com/webinar-jezyk-w-17h` (decyzja Filipa 2026-12-01, bez ClickMeeting). Czwartek: naprzemiennie `landing` i `clickmeeting`.
 4. Sprawdza bezpieczniki (każdy osobno, wszystkie wyniki w raporcie): konto Wix `ACTIVE`, temat obecny i poprawny, link zapisu zwraca HTTP 200,
    dziś nie ma już kampanii tego webinaru (lista kampanii Wix + podgląd), PAUZA wyłączona, do 07:00 zostało ≥ 30 minut,
    **ODBIORCY**: liczba subskrybentów z Wix > 0 i ≤ 110% ostatnio zapisanej liczby (sklep `recipients`, na start 5854 z 24.11).

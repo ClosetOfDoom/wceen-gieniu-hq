@@ -80,10 +80,9 @@ export const WEBINAR_MAIL_CONFIG = Object.freeze({
       dir: 'webinar-mails/tuesday',
       /** Sender name of the Tuesday mails (the address stays the same). */
       fromName: 'Filip Dąbrowski',
-      /** Variants alternate per slot: landing page, then ClickMeeting registration, then landing again... */
+      /** Filip's rule (2026-12-01): registration for the language webinar is linked ONLY to the landing page, everywhere. */
       variants: Object.freeze({
         landing: 'https://www.wceen.com/webinar-jezyk-w-17h',
-        clickmeeting: 'https://fundacjawceen.clickmeeting.com/nauka-jezykow-w-xxi-wieku/register',
       }),
       /** Fragments that identify a mail of this slot (used by the "no send today" safeguard). */
       markers: Object.freeze(['nauka-jezykow-w-xxi-wieku', 'webinar-jezyk-w-17h']),
