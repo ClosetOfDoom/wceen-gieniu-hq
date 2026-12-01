@@ -1154,11 +1154,13 @@ describe('Tuesday templates follow the wceen.com/webinar-jezyk-w-17h page', () =
   it('the queue skips the retired (old-webinar) templates and starts with the new ones', () => {
     const q = buildQueue('tuesday', files.map((file) => ({ file, html: html(file) })), [])
     expect(q.entries.map((e) => e.file)).toEqual(live)
-    expect(q.next?.file).toBe('05-2026-12-01-recepcja-hotelu.html')
+    expect(q.next?.file).toBe('06-2026-12-08-walet-udo-marian.html')
+    // every live subject names the webinar
+    for (const e of q.entries) expect(e.subject, e.file).toMatch(/Język w 17 godzin/)
     expect(q.entries.every((e) => e.blocked.length === 0)).toBe(true)
   })
   it('live mails keep to what the page promises (40 min, 18:00, three methods) and none of the old claims', () => {
-    expect(live.length).toBeGreaterThanOrEqual(4)
+    expect(live.length).toBeGreaterThanOrEqual(3)
     for (const f of live) {
       const h = html(f)
       expect(h, f).not.toMatch(/45 minut|krevati|Językozak AI|na żywo|TSZ/)

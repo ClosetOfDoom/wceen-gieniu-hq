@@ -96,6 +96,9 @@ export const WEBINAR_MAIL_CONFIG = Object.freeze({
         '02-2026-11-03-dzis-o-18-00-zablokuj-sobie-ten-wieczor.html',
         '03-2026-11-10-krewetka-w-twoim-lozku.html',
         '04-2026-11-17-dzis-18-00.html',
+        // 05: subject not about the webinar (Filip 2026-12-01). 05a: sent by hand on 2026-12-01 12:00 (Wix campaign 5cc61601-5de0-467a-bdc4-0c1ecf8fe071).
+        '05-2026-12-01-recepcja-hotelu.html',
+        '05a-2026-12-01-zaproszenie-jezyk-w-17-godzin.html',
       ]),
     }),
     thursday: Object.freeze({
