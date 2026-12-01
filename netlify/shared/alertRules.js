@@ -410,7 +410,7 @@ function frequencyOn(adDays) {
  * conversion rate against Wix.
  */
 function clickToCheckoutOn(adDays) {
-  const { rows, withValue, values } = coverage(adDays, 'initiate_checkout')
+  const { rows, withValue } = coverage(adDays, 'initiate_checkout')
   if (withValue === 0) {
     return alert('none', 'KLIK_DO_KASY',
       'Nie mam tej danej. meta_ads_daily.initiate_checkout jest puste dla całego okna '
@@ -419,17 +419,30 @@ function clickToCheckoutOn(adDays) {
   }
 
   const R = ALERT_RULES.CLICK_TO_CHECKOUT
+  // A day counts only when its data is FULL: every row of that day with link clicks carries initiate_checkout.
+  // A half-filled day (a Make row without the column next to ingest rows) would understate checkouts and fire falsely.
   const byDate = new Map()
-  for (const r of values) {
-    const e = byDate.get(r.date) ?? { clicks: 0, checkouts: 0 }
-    e.clicks += Number(r.link_clicks) || 0
-    e.checkouts += Number(r.initiate_checkout) || 0
+  for (const r of adDays ?? []) {
+    const e = byDate.get(r.date) ?? { clicks: 0, checkouts: 0, missing: 0 }
+    const clicks = Number(r.link_clicks) || 0
+    if (r.initiate_checkout == null) {
+      if (clicks > 0) e.missing++
+    } else {
+      e.clicks += clicks
+      e.checkouts += Number(r.initiate_checkout) || 0
+    }
     byDate.set(r.date, e)
   }
+  const partial = [...byDate.entries()].filter(([, e]) => e.missing > 0).map(([d]) => d).sort()
   const days = [...byDate.entries()]
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
-    .filter(([, e]) => e.clicks > 0)
+    .filter(([, e]) => e.missing === 0 && e.clicks > 0)
     .map(([date, e]) => ({ date, pct: (e.checkouts / e.clicks) * 100 }))
+  if (days.length === 0) {
+    return alert('none', 'KLIK_DO_KASY',
+      `Nie mam pełnej doby: w każdej dobie okna część wierszy z kliknięciami nie ma initiate_checkout (${partial.join(', ')}).`,
+      { refusal: true, table: 'meta_ads_daily', column: 'initiate_checkout', partialDays: partial })
+  }
 
   let streak = 0
   const below = []

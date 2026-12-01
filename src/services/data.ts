@@ -60,6 +60,16 @@ export interface MetaAdDaily {
   cpc?: number | null
   cpm?: number | null
   meta_purchase_value?: number | null
+  /** Meta pixel funnel (Meta Insights ingest, 2026-12-01). Not Wix figures. NULL = not collected. */
+  reach?: number | null
+  frequency?: number | null
+  landing_page_views?: number | null
+  add_to_cart?: number | null
+  initiate_checkout?: number | null
+  cost_per_initiate_checkout?: number | null
+  cost_per_purchase?: number | null
+  /** Set when the Meta Insights ingest wrote the row; Make-only rows have none. */
+  meta_synced_at?: string | null
   /** The raw Meta Insights row as ingested; whether it is filled is read from the rows (src/lib/metaCoverage.ts). */
   raw_payload?: unknown
 }

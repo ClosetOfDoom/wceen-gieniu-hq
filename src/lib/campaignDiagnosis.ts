@@ -291,6 +291,8 @@ export interface CampaignFetchResult {
   dailyRows: MetaAdDaily[]
   /** The blended / excluded split of this range's campaign spend. Null in single-day mode. */
   spendSplit?: AdSpendSplit | null
+  metaRangeReach?: import('./metaFunnel').RangeReachMap | null
+  metaRangeReachError?: string | null
   usedDate: string
   requestedDate: string
   aggregateMetaSpendExists: boolean
@@ -339,6 +341,8 @@ export async function fetchCampaignRows(range?: { from: string; to: string }): P
       sourceMismatchExplanation: string | null
       dailyRows?: MetaAdDaily[]
       spendSplit?: AdSpendSplit | null
+  metaRangeReach?: import('./metaFunnel').RangeReachMap | null
+  metaRangeReachError?: string | null
       datesPresent?: string[]
       rangeFrom?: string
       rangeTo?: string
@@ -356,6 +360,8 @@ export async function fetchCampaignRows(range?: { from: string; to: string }): P
     return {
       rows:                      json.rows ?? [],
       dailyRows:                 json.dailyRows ?? [],
+      metaRangeReach:            json.metaRangeReach ?? null,
+      metaRangeReachError:       json.metaRangeReachError ?? null,
       spendSplit:                json.spendSplit ?? null,
       usedDate:                  json.usedDate ?? '',
       requestedDate:             json.requestedDate ?? today,

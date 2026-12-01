@@ -10,6 +10,7 @@
 // than a guessed one, because the whole point of the export is to hand another
 // analyst something they can trust without re-deriving it.
 
+import { buildFunnel, testVsMain, TEST_VS_MAIN, type FunnelLine, type RangeReachMap } from './metaFunnel'
 import type { DailyPerformance, MetaAdDaily } from '../services/data'
 import type { ProfitData } from './profitData'
 import type { GoalResult } from './goalProgress'
@@ -66,6 +67,10 @@ export interface ReportInput {
   campaignDailyRows?: MetaCoverageRow[]
   /** Set when the campaign fetch itself failed, so "no rows" can be explained. */
   campaignError?: string | null
+  /** Reach / frequency of the WHOLE range per ad set and ad (Meta, no time_increment). Null = not fetched. */
+  metaRangeReach?: RangeReachMap | null
+  /** Why the range reach is missing (e.g. no Meta token on the server). */
+  metaRangeReachError?: string | null
 
   goals: ReportGoals
   /** Every alarm verdict, from the one rules module. */
@@ -460,6 +465,64 @@ function campaignsSection(i: ReportInput): string {
   ].join('\n')
 }
 
+const money2 = (n: number | null | undefined): string => (n == null ? 'BRAK' : `${n.toFixed(2).replace('.', ',')} zł`)
+const pctOrNone = (n: number | null): string => (n == null ? 'BRAK' : pct(n))
+const freqFmt = (n: number | null): string => (n == null ? 'BRAK' : n.toFixed(2).replace('.', ','))
+
+function funnelTable(lines: readonly FunnelLine[], withAdset: boolean): string[] {
+  const head = '| ' + (withAdset ? 'reklama | zestaw' : 'zestaw reklam') + ' | wydatek | CPM | częstotliwość | CTR linku | koszt kliknięcia linku | kliknięcia linku | wyświetlenia strony docelowej | % wejść na stronę | dodania do koszyka | wejścia do kasy | koszt wejścia do kasy | % do kasy | zakupy Meta | koszt zakupu Meta |'
+  const cols = head.split('|').length - 2
+  return [head, '|' + ' --- |'.repeat(cols), ...lines.map((l) => '| ' + [
+    // Names like "PL | BROAD | 18+" would split the table: their pipes are escaped.
+    ...(withAdset ? [l.name, l.adsetName ?? 'BRAK'] : [l.name]).map((n) => n.replace(/\|/g, '\\|')),
+    money2(l.spend), money2(l.cpm), freqFmt(l.frequency), pctOrNone(l.ctr), money2(l.costPerLinkClick), int(l.linkClicks),
+    int(l.landingPageViews), pctOrNone(l.lpvRate), int(l.addToCart), int(l.initiateCheckout), money2(l.costPerCheckout),
+    pctOrNone(l.checkoutRate), int(l.purchases), money2(l.costPerPurchase),
+  ].join(' | ') + ' |')]
+}
+
+/** Meta pixel funnel per ad set and per ad. Never joined with the Wix CPA / ROAS above. */
+export function metaPixelSection(i: Pick<ReportInput, 'from' | 'to' | 'campaignDailyRows' | 'campaignError' | 'metaRangeReach' | 'metaRangeReachError'>): string {
+  const head = [
+    '## REKLAMY META (piksel, nie Wix)',
+    '',
+    'Liczby piksela Meta z Meta Insights API (okno atrybucji konta, jak w Ads Managerze), NIE zamówienia z Wixa. Zakupy Meta i koszt zakupu Meta nie są CPA ani ROAS z Wixa i nie wolno ich z nimi łączyć ani porównywać jako jednej miary.',
+    '',
+  ]
+  if (i.campaignError) return [...head, `BRAK DANYCH: meta_ads_daily — campaign-data zwróciło błąd: ${i.campaignError}`].join('\n')
+  const f = buildFunnel((i.campaignDailyRows ?? []) as never, i.metaRangeReach ?? null)
+  if (f.adsets.length === 0) return [...head, `BRAK DANYCH: meta_ads_daily bez wierszy potwierdzonych przez Meta Insights (meta_synced_at) dla ${i.from} → ${i.to}`].join('\n')
+  const notes: string[] = []
+  if (!i.metaRangeReach) notes.push(`Częstotliwość: BRAK DANYCH (zasięg zakresu z Meta${i.metaRangeReachError ? `: ${i.metaRangeReachError}` : ''}). Zasięgu nie sumuję po dobach.`)
+  else notes.push('Częstotliwość = wyświetlenia ÷ zasięg całego zakresu (osobne zapytanie do Meta, bez sumowania dób).')
+  if (f.skipped > 0) notes.push(`Pominięto ${f.skipped} wierszy z wydatkiem zapisanych przez Make, których Meta nie potwierdza dla tej doby.`)
+  return [...head,
+    '### Zestawy reklam', '', ...funnelTable(f.adsets, false), '',
+    '### Reklamy', '', ...funnelTable(f.ads, true), '',
+    ...notes,
+  ].join('\n')
+}
+
+/** Campaign PP-22.06.2026: test ad set vs the main one in the same range. */
+export function testVsMainSection(i: Pick<ReportInput, 'campaignDailyRows'>): string {
+  const t = testVsMain(buildFunnel((i.campaignDailyRows ?? []) as never, null).adsets)
+  const head = [`## TEST vs ZESTAW GŁÓWNY (kampania ${TEST_VS_MAIN.campaignName}, piksel Meta)`, '']
+  if (!t.main || !t.test) {
+    return [...head, `BRAK DANYCH: w zakresie brak wydatku ${!t.main ? `zestawu głównego (id ${TEST_VS_MAIN.mainAdsetId})` : ''}${!t.main && !t.test ? ' i ' : ''}${!t.test ? `zestawu testowego (id ${TEST_VS_MAIN.testAdsetId})` : ''}`].join('\n')
+  }
+  const d = (n: number | null) => (n == null ? 'BRAK' : `${n > 0 ? '+' : ''}${(n * 100).toFixed(1)}%`)
+  return [...head,
+    '| | zestaw | wydatek | koszt wejścia do kasy | koszt zakupu Meta |',
+    '| --- | --- | --- | --- | --- |',
+    `| główny | ${t.main.name} | ${money2(t.main.spend)} | ${money2(t.main.costPerCheckout)} | ${money2(t.main.costPerPurchase)} |`,
+    `| test | ${t.test.name} | ${money2(t.test.spend)} | ${money2(t.test.costPerCheckout)} | ${money2(t.test.costPerPurchase)} |`,
+    `| różnica (test vs główny) | | | ${d(t.checkoutDiff)} | ${d(t.purchaseDiff)} |`,
+    '',
+    t.cheaper ? 'TEST TAŃSZY: test tańszy o co najmniej 15% jednocześnie na koszcie wejścia do kasy i koszcie zakupu Meta.'
+      : 'Brak flagi TEST TAŃSZY (wymaga ≥15% taniej jednocześnie na obu kosztach).',
+  ].join('\n')
+}
+
 // Progress only. No verdicts, no colours, no "behind pace" — a target one is
 // part-way through is not a finding. Findings live in alarmsSection below.
 function goalsSection(i: ReportInput): string {
@@ -583,6 +646,8 @@ export function buildReport(i: ReportInput): string {
     '', productsSection(i),
     '', discountsSection(i),
     '', campaignsSection(i),
+    '', metaPixelSection(i),
+    '', testVsMainSection(i),
     '', goalsSection(i),
     '', alarmsSection(i),
     '', gapsSection(i),

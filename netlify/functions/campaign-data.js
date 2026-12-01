@@ -7,6 +7,7 @@ import { withStanleyAuth } from '../shared/auth.js'
 import { readTable } from '../shared/supabaseRead.js'
 import { businessToday } from '../shared/businessDay.js'
 import { splitAdSpend } from '../shared/adSpend.js'
+import { loadMetaConfig, fetchRangeReach } from '../shared/metaInsights.js'
 
 const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type',
@@ -90,6 +91,10 @@ const rowGranularity = (r) =>
       // and '3000' was a promise PostgREST would not keep. Paged instead.
     })
     const raw = rangeRes.data ?? []
+    // Reach of the WHOLE range per ad set / ad: a separate Meta request without time_increment (reach is not additive).
+    let metaRangeReach = null
+    let metaRangeReachError = null
+    try { metaRangeReach = await fetchRangeReach(loadMetaConfig(process.env), from, to) } catch (e) { metaRangeReachError = String(e?.message ?? e).slice(0, 200) }
     // Group per creative (campaign + ad) and sum the daily rows.
     const map = new Map()
     const dates = new Set()
@@ -149,6 +154,8 @@ const rowGranularity = (r) =>
         // and how much may not (Cogni). The panel shows both rather than one
         // number that silently differs from the global card's blended figure.
         spendSplit: splitAdSpend(raw),
+        metaRangeReach,
+        metaRangeReachError,
         rawRowCount: raw.length,
         sourceTable: 'meta_ads_daily',
         aggregateMetaSpendExists: aggRows.length > 0,

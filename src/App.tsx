@@ -792,6 +792,7 @@ export default function App() {
   // Kept so the exported report can say WHY there are no campaign rows rather
   // than printing an empty section that reads like "no spend".
   const [campaignFetchError, setCampaignFetchError] = useState<string | null>(null)
+  const [metaRangeReach, setMetaRangeReach] = useState<{ reach: import('./lib/metaFunnel').RangeReachMap | null; error: string | null }>({ reach: null, error: null })
   useEffect(() => {
     setCampaignRowsLoading(true)
     fetchCampaignRows(rangeDates(range))
@@ -800,6 +801,7 @@ export default function App() {
         setCampaignDailyRows(r.dailyRows ?? [])
         setCampaignSpendSplit(r.spendSplit ?? null)
         setCampaignFetchError(r.fetchError ?? null)
+        setMetaRangeReach({ reach: r.metaRangeReach ?? null, error: r.metaRangeReachError ?? null })
       })
       .catch(e => {
         setCampaignRows([]); setCampaignDailyRows([]); setCampaignSpendSplit(null)
@@ -1685,6 +1687,8 @@ export default function App() {
       campaignRows,
       campaignDailyRows,
       campaignError: campaignFetchError,
+      metaRangeReach: metaRangeReach.reach,
+      metaRangeReachError: metaRangeReach.error,
       alerts: alerts.all,
       todayContext: todayCtx,
       goals: {
@@ -1703,7 +1707,7 @@ export default function App() {
     setTimeout(() => setCopyState('idle'), 2000)
   }, [
     range, rangeFrom, rangeTo, rangeSub, displayPerf, prevTrendRows, trendRows,
-    profitData, cpaBlended, roasBlended, campaignRows, campaignDailyRows, campaignFetchError,
+    profitData, cpaBlended, roasBlended, campaignRows, campaignDailyRows, campaignFetchError, metaRangeReach,
     ppGoal, revGoal, cpaGoalRes, roasGoalRes, ppOrdersRange, ppExpected,
     rangeTargetDays, goalDaysIn, alerts, todayCtx,
   ])
