@@ -16,6 +16,16 @@ export const WEBINARS = Object.freeze({
     host: 'Filip Dąbrowski',
     sender: WEBINAR_MAIL_CONFIG.slots.tuesday.fromName,
     brand: 'Językozak',
+    /** Wix media Filip gave for the language-webinar mails (2026-12-01). Resized by the Wix image URL: photos as JPG,
+     *  transparent art as PNG (a JPG would turn its transparency black). The mail header (Kozak peeking) is in mailCompose.js. */
+    images: Object.freeze([
+      Object.freeze({ id: 'host', alt: 'Filip Dąbrowski, prowadzący (zdjęcie)', url: 'https://static.wixstatic.com/media/7e0e84_7cf3945136f8450f836e637e5c6740c6~mv2.png/v1/fit/w_800,h_800,q_80,enc_jpg/filip-dabrowski.jpg', use: 'przy przedstawieniu prowadzącego albo podpisie' }),
+      Object.freeze({ id: 'bonuses', alt: 'makieta bonusów z webinaru: karta pracy, checklista, planer, zakładki', url: 'https://static.wixstatic.com/media/7e0e84_eed6593022474eb6bf525082a4db8faf~mv2.png/v1/fit/w_800,h_800,q_85/7e0e84_eed6593022474eb6bf525082a4db8faf~mv2.png', use: 'przy materiałach / bonusach' }),
+      Object.freeze({ id: 'bookmarks', alt: 'Kozak ze zdziwioną miną wśród zakładek językowych (hiszpańskie słowa z obrazkami)', url: 'https://static.wixstatic.com/media/7e0e84_a5b255ae3223490e967a96861acbdced~mv2.png/v1/fit/w_600,h_600,q_85/7e0e84_a5b255ae3223490e967a96861acbdced~mv2.png', use: 'przy metodzie zakładek językowych / słowach obrazami' }),
+      Object.freeze({ id: 'thinking', alt: 'Kozak zastanawiający się', url: 'https://static.wixstatic.com/media/7e0e84_e98920b1cff54012b8aa4840dd837541~mv2.png/v1/fit/w_600,h_600,q_85/7e0e84_e98920b1cff54012b8aa4840dd837541~mv2.png', use: 'przy pytaniu do czytelnika / „znasz to?”' }),
+      Object.freeze({ id: 'valetudinarian', alt: 'scena: walet bandażuje udo Mariana (próbka metody valetudinarian = hipochondryk)', url: 'https://static.wixstatic.com/media/7e0e84_a8da1ceb0ac14a9f8d20900280eabc3c~mv2.jpg/v1/fit/w_1000,h_1000,q_80,enc_jpg/valetudinarian.jpg', use: 'przy próbce metody słów zastępczych' }),
+      Object.freeze({ id: 'worksheet', alt: 'pierwsza strona karty pracy z webinaru', url: 'https://static.wixstatic.com/media/7e0e84_8a98eda7d85c4a2495948e2d0e715c05~mv2.png/v1/fit/w_800,h_800,q_85/7e0e84_8a98eda7d85c4a2495948e2d0e715c05~mv2.png', use: 'przy karcie pracy na start' }),
+    ]),
     facts: [
       'bezpłatne szkolenie online, wtorek 18:00, około 40 minut, prowadzi Filip Dąbrowski (Fundacja WCEEN, @jezykozak)',
       'trzy metody pamięciowe, które zamieniają obce słowa w obrazy: słowa zastępcze, łańcuchowa metoda skojarzeń, zakładki językowe',
@@ -40,6 +50,7 @@ export const WEBINARS = Object.freeze({
     host: 'Marek Szurawski',
     sender: WEBINAR_MAIL_CONFIG.slots.thursday.fromName,
     brand: 'Fundacja WCEEN',
+    images: Object.freeze([]),
     facts: [
       'bezpłatny webinar online, czwartek 18:00, prowadzi Marek Szurawski, współzałożyciel Fundacji WCEEN',
       'trzy niezawodne techniki pamięciowe; jeden prosty schemat zapamiętywania, który działa w dowolnej dziedzinie',

@@ -12,8 +12,30 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 const P = (t, extra = '') => `<p style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#1f2937;${extra}">${esc(t)}</p>`
 const BTN = (label, bg = '#111827', fg = '#ffffff') => `<p style="margin:12px 0 4px;"><a href="{{WEBINAR_URL}}" target="_blank" style="display:inline-block;padding:14px 26px;background:${bg};color:${fg};font-family:Arial,Helvetica,sans-serif;font-size:16px;font-weight:bold;letter-spacing:.5px;text-transform:uppercase;text-decoration:none;border-radius:12px;">${esc(label)}</a></p>`
 
+/**
+ * Images the model asked for, resolved against the webinar's own library (webinarFacts.js). Unknown ids are dropped:
+ * a mail never carries an image URL the model made up. At most 2, each at most once, placed after intro / value / closing.
+ */
+export function pickImages(webinar, requested) {
+  const lib = new Map((webinar.images ?? []).map((i) => [i.id, i]))
+  const seen = new Set()
+  const out = []
+  for (const r of Array.isArray(requested) ? requested : []) {
+    const img = lib.get(String(r?.id ?? ''))
+    if (!img || seen.has(img.id)) continue
+    const after = ['intro', 'value', 'closing'].includes(r?.after) ? r.after : 'intro'
+    seen.add(img.id); out.push({ ...img, after })
+    if (out.length === 2) break
+  }
+  return out
+}
+
+const IMG = (img) => `<p style="margin:4px 0 20px;text-align:center;"><img src="${esc(img.url)}" alt="${esc(img.alt)}" width="544" border="0" style="display:block;width:100%;max-width:544px;height:auto;border:0;border-radius:10px;margin:0 auto;"></p>`
+
 /** The mail HTML (Wix HTML editor) from the content. Tuesday carries the Językozak mascot header. */
 export function buildMailHtml(webinar, c) {
+  const images = pickImages(webinar, c.images)
+  const at = (place) => images.filter((i) => i.after === place).map(IMG).join('\n')
   const header = webinar.slot === 'tuesday'
     ? `<img src="${KOZAK_IMG}" width="600" alt="Kozak z Językozaka zagląda do Twojej skrzynki" border="0" style="display:block;width:100%;max-width:600px;height:auto;border:0;">`
     : `<div style="background:#0B1E29;padding:22px 28px;"><p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#F0A532;">Fundacja WCEEN · bezpłatny webinar</p></div>`
@@ -29,6 +51,7 @@ export function buildMailHtml(webinar, c) {
 <h2 style="margin:8px 0 18px;font-family:Arial,Helvetica,sans-serif;font-size:26px;line-height:1.25;font-weight:bold;color:#111827;">${esc(c.headline)}</h2>
 ${P('Cześć,')}
 ${(c.paragraphs ?? []).map((t) => P(t)).join('\n')}
+${at('intro')}
 <div style="margin:8px 0 24px;padding:20px 22px;background:#fff7ed;border-radius:12px;border-left:4px solid #F0A532;">
 <p style="margin:0 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#d97706;">Bezpłatnie · ${esc(webinar.day)} ${esc(webinar.time)} · online</p>
 <p style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:20px;line-height:1.3;font-weight:bold;color:#111827;">${esc(webinar.title)}</p>
@@ -38,7 +61,9 @@ ${items ? `<div style="margin:8px 0 24px;padding:20px 22px;background:#f9fafb;bo
 <p style="margin:0 0 10px;font-family:Arial,Helvetica,sans-serif;font-size:13px;font-weight:bold;letter-spacing:1.5px;text-transform:uppercase;color:#d97706;">${esc(c.valueTitle || 'Co zabierzesz ze sobą')}</p>
 ${items}
 </div>` : ''}
+${at('value')}
 ${c.closing ? P(c.closing) : ''}
+${at('closing')}
 ${BTN(c.ctaLabel2 || `Zapisuję się na ${webinar.time}`, '#F0A532', '#111827')}
 ${c.ps ? P(`PS ${c.ps}`, 'font-size:14px;color:#6b7280;') : ''}
 <p style="margin:8px 0 24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#1f2937;">${esc(webinar.sender)}<br><span style="color:#6b7280;">Fundacja WCEEN</span></p>
@@ -51,7 +76,8 @@ const SYSTEM = (w) => [
   'Use ONLY these facts, invent nothing (no numbers, results, testimonials or promises that are not here):',
   ...w.facts.map((f) => `- ${f}`),
   'Style: warm, concrete, short sentences, second person singular ("Ty"), no exclamation marks in subjects, no prices, no "zł", no "%", no emoji, no merge tags.',
-  'Answer with JSON only, no prose: {"subjects":[3 subject lines, max 60 chars, each names the webinar or its topic],"preheader":"max 90 chars","headline":"...","paragraphs":["2-4 short paragraphs"],"valueTitle":"short label","valueItems":[{"title":"...","text":"..."} ×3-4],"closing":"one sentence","ctaLabel":"button text","ps":"one sentence"}',
+  ...((w.images ?? []).length ? ['Images you may put in the mail (0-2 that fit the text, by id only; never any other image):', ...w.images.map((i) => `- ${i.id}: ${i.alt} — fits ${i.use}`)] : []),
+  'Answer with JSON only, no prose: {"subjects":[3 subject lines, max 60 chars, each names the webinar or its topic],"preheader":"max 90 chars","headline":"...","paragraphs":["2-4 short paragraphs"],"valueTitle":"short label","valueItems":[{"title":"...","text":"..."} ×3-4],"closing":"one sentence","ctaLabel":"button text","ps":"one sentence","images":[{"id":"image id from the list","after":"intro|value|closing"}]}',
 ].join('\n')
 
 /** Parse the model's JSON (tolerates a ```json fence). Throws on anything unusable. */

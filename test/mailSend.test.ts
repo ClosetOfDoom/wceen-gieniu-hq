@@ -115,3 +115,29 @@ describe('the conversation: write → preview → change → send', () => {
     expect(admin.mock.calls.some((c) => c[0] === 'manual-send')).toBe(false)
   })
 })
+
+describe('images from the Wix media library (Filip 2026-12-01)', () => {
+  it('the language webinar has its library; every image is a resized Wix media URL', () => {
+    const ids = WEBINARS.tuesday.images.map((i) => i.id)
+    expect(ids).toEqual(['host', 'bonuses', 'bookmarks', 'thinking', 'valetudinarian', 'worksheet'])
+    for (const i of WEBINARS.tuesday.images) expect(i.url).toMatch(/^https:\/\/static\.wixstatic\.com\/media\/7e0e84_[0-9a-f]+~mv2\.(png|jpg)\/v1\/fit\/w_\d+,h_\d+,q_\d+/)
+    // photos as JPG, transparent art stays PNG (a JPG would turn the transparency black)
+    expect(WEBINARS.tuesday.images.find((i) => i.id === 'host')!.url).toContain('enc_jpg')
+    expect(WEBINARS.tuesday.images.find((i) => i.id === 'bookmarks')!.url).not.toContain('enc_jpg')
+  })
+  it('the mail carries only library images the model picked: at most 2, unknown ids dropped, placed where asked', () => {
+    const html = buildMailHtml(WEBINARS.tuesday, { ...CONTENT, subject: 'S', images: [{ id: 'bonuses', after: 'value' }, { id: 'https://evil.example/x.png', after: 'intro' }, { id: 'host', after: 'intro' }, { id: 'thinking' }] })
+    const srcs = [...html.matchAll(/<img [^>]*src="([^"]+)"/g)].map((m) => m[1])
+    expect(srcs).toHaveLength(3) // the Kozak header + 2 picked
+    expect(srcs.some((s) => s.includes('evil'))).toBe(false)
+    expect(html.indexOf('7e0e84_7cf3945136f8450f836e637e5c6740c6')).toBeLessThan(html.indexOf('Co zabierzesz ze sobą')) // host after the intro
+    expect(html.indexOf('7e0e84_eed6593022474eb6bf525082a4db8faf')).toBeGreaterThan(html.indexOf('Co zabierzesz ze sobą')) // bonuses after the value box
+    expect(validateTemplate('d.html', html).blocked).toEqual([])
+  })
+  it('the model is told which images exist and what they fit', async () => {
+    const spy = vi.fn(async () => ({ text: JSON.stringify(CONTENT) }))
+    await composeMail({ webinar: WEBINARS.tuesday, instruction: 'x', llm: spy })
+    expect(spy.mock.calls[0][0]).toContain('- bonuses: makieta bonusów')
+    expect(spy.mock.calls[0][0]).toContain('"images":[{"id"')
+  })
+})
