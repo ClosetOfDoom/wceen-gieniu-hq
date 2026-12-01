@@ -49,7 +49,13 @@ export async function answerMailQueue({ deps, now = new Date(), config = WEBINAR
     scheduled = sched
       .map((c, i) => ({ subject: c.emailSubject, at: details[i]?.dateScheduled ?? null, id: c.campaignId }))
       .sort((a, b) => String(a.at).localeCompare(String(b.at)))
-    sentToday = list.filter((c) => c.distributionStatus !== 'SCHEDULED' && c.datePublished && dayOf(c.datePublished) === today)
+    // Sent today = went out today: Wix keeps dateScheduled after the send (07:00), datePublished is when it was set up (06:01).
+    const done = list.filter((c) => c.distributionStatus !== 'SCHEDULED' && c.datePublished && dayOf(c.datePublished) >= dayOf(new Date(now.getTime() - 864e5).toISOString()))
+    const doneDetails = await Promise.all(done.map((c) => deps.wix.getCampaign(c.campaignId).catch(() => null)))
+    sentToday = done
+      .map((c, i) => ({ subject: c.emailSubject, at: doneDetails[i]?.dateScheduled ?? c.datePublished }))
+      .filter((c) => dayOf(c.at) === today)
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)))
   } catch (e) {
     gaps.push(`Wix campaigns (${String(e?.message ?? e).slice(0, 120)})`)
   }
@@ -62,7 +68,7 @@ export async function answerMailQueue({ deps, now = new Date(), config = WEBINAR
   }
   if (sentToday.length) {
     lines.push('', 'Already sent today:')
-    for (const c of sentToday) lines.push(`• ${hm(c.datePublished)}: "${c.emailSubject}"`)
+    for (const c of sentToday) lines.push(`• ${hm(c.at)}: "${c.subject}"`)
   }
 
   // 2. The automat: AUTO / PAUZA and the next template.

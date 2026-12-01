@@ -22,7 +22,7 @@ const wix = {
     { campaignId: 'c07', distributionStatus: 'DISTRIBUTED', datePublished: '2026-12-01T05:01:35Z', emailSubject: 'Recepcja hotelu i cisza w głowie' },
     { campaignId: 'old', distributionStatus: 'DISTRIBUTED', datePublished: '2026-11-30T19:34:32Z', emailSubject: 'Harry Potter' },
   ],
-  getCampaign: async (id: string) => ({ campaignId: id, dateScheduled: id === 'c12' ? '2026-12-01T11:00:00Z' : null }),
+  getCampaign: async (id: string) => ({ campaignId: id, dateScheduled: id === 'c12' ? '2026-12-01T11:00:00Z' : id === 'c07' ? '2026-12-01T06:00:00Z' : null }),
 }
 const tpl = (subject: string) => `<title>${subject}</title><a href="{{WEBINAR_URL}}">x</a>`
 const deps = (state = { auto: true, pause: false }) => ({
@@ -37,7 +37,7 @@ describe('answerMailQueue', () => {
     expect(r.intent).toBe('webinar_mail')
     expect(r.answerText).toContain('Yes, sir. One mail is scheduled in Wix:')
     expect(r.answerText).toContain('today at 12:00: "Dziś o 18:00: bezpłatne szkolenie „Język w 17 godzin”"')
-    expect(r.answerText).toContain('Already sent today:\n• 06:01: "Recepcja hotelu i cisza w głowie"')
+    expect(r.answerText).toContain('Already sent today:\n• 07:00: "Recepcja hotelu i cisza w głowie"')
     expect(r.answerText).not.toContain('Harry Potter')
     expect(r.answerText).toMatch(/Next automatic send \(memory webinar\): Thursday 3 December, 07:00, "Dziś o 18:00 pamięć"/)
     expect(r.speechText).toBe('Yes, sir. One mail is scheduled. The first goes out today at 12:00.')
