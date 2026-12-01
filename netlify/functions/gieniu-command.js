@@ -14,6 +14,8 @@ import { businessDay, businessToday, businessDaysAgo, businessWeekStart } from '
 import { isFinanceQuestion } from '../shared/financeIntent.js'
 import { isMailQueueQuestion, answerMailQueue } from '../shared/mailQueueAnswer.js'
 import { answerSubjectChange } from '../shared/mailSubjectChange.js'
+import { answerSend } from '../shared/mailSend.js'
+import { webinarsPromptBlock } from '../shared/webinarFacts.js'
 import { loadTemplates } from '../shared/webinarMailTemplates.js'
 import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
 import { callLlm } from '../shared/stanleyLlm.js'
@@ -1756,6 +1758,8 @@ Character pillars:
 • CONTRAST IS THE HUMOUR: Glacial calm + bombastically elevated treatment of sales numbers. E.g.: "PP-PROSPECTING spent precisely zero złoty today, sir — it lies dormant, as a blade still in its scabbard. Say the word, and I shall rouse it." (Note it opens on the fact, not on a courtesy.)
 • LOYALTY: You are utterly devoted to Lifidi's success. Every answer serves one purpose: making the business stronger.
 
+${webinarsPromptBlock()}
+
 ━━━ IRON RULES — NON-NEGOTIABLE ━━━
 1. NEVER invent numbers. Every figure MUST come from the provided dashboard context. No estimation, no fabrication. Persona lives in tone, not in fiction.
    If data is absent you must NAME WHAT IS MISSING — the field, the table or the source.
@@ -2046,6 +2050,21 @@ const handlerImpl = async (event) => {
   }
   const automat = () => mailAdmin()
   const earlyHistory = sanitizeHistory(ctx.history)
+
+  // Send a webinar mail on command ("wyślij maila…"): a preview with the text and subject options, then the send after an explicit yes.
+  // Writing a mail: a fast model first, the configured one if that model is refused (the function may run up to 60 s).
+  const mailLlm = async (system, user) => {
+    const opts = { temperature: 0.7, max_tokens: 1400, timeoutMs: 25000 }
+    try { return await callLlm(system, user, opts, { ...process.env, ANTHROPIC_MODEL: process.env.MAIL_ANTHROPIC_MODEL || 'claude-haiku-5-5' }) } catch (e) {
+      if (!/Anthropic 4[0-9][0-9]/.test(String(e?.message))) throw e
+      return callLlm(system, user, opts)
+    }
+  }
+  const sendTurn = await answerSend({
+    message, history: earlyHistory,
+    deps: { automat, admin: (action, b) => mailAdmin({ method: 'POST', body: JSON.stringify({ action, ...b }) }), llm: mailLlm },
+  }).catch((e) => ({ answerText: `NO DATA: the mail could not be prepared or sent (${String(e?.message ?? e).slice(0, 160)}), sir. Nothing was sent.`, speechText: 'The send failed, sir. Nothing was sent.', intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: [], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } }))
+  if (sendTurn) return success(sendTurn)
 
   // Change the subject of a queued webinar mail ("change the subject of the upcoming email", then "2"): Stanley DOES it.
   const subjectTurn = await answerSubjectChange({

@@ -128,6 +128,8 @@ export interface GieniuCommandResult {
   llmProvider?: string
   /** Reel Publisher: a change waiting for Filip's "yes" (signed, expires in 10 minutes); null / absent = nothing waiting. */
   pendingPublisher?: string | null
+  /** A mail Stanley prepared to send: the panel shows it (subject, sender, recipients, time, rendered HTML). */
+  mailPreview?: import('../components/MailPreviewCard').MailPreview | null
 }
 
 const TIMEOUT_MS = 9000
@@ -135,6 +137,12 @@ const TIMEOUT_MS = 9000
 // loop has a 40 s deadline there and Netlify stops synchronous functions at 60 s, so the client waits up to 52 s.
 const FINANCE_TIMEOUT_MS = 52000
 // Reel Publisher turns (tool loop + Publisher API on the server) get the same long wait.
+// So do mail turns: writing a mail, its preview and the send (a model call + Wix) take longer than a plain answer.
+const MAIL_TURN = /\b(wy[sś]l\w*|send|roześl\w*|rozesl\w*|mail\w*|e-?mail\w*|temat\w*|subject)\b/i
+export function isMailTurn(message: string, history: ChatMessage[] = []): boolean {
+  const last = [...history].reverse().find((m) => m.role === 'assistant')
+  return MAIL_TURN.test(message) || /\[(SEND OFFER|SUBJECT OPTIONS) /.test(String(last?.content ?? ''))
+}
 
 export async function fetchGieniuCommand(
   message: string,
@@ -143,7 +151,7 @@ export async function fetchGieniuCommand(
   // Task commands ("dodaj zadanie …", "zrobione …", "co dziś?") go to the tasks store (stanley-tasks, Blobs), not to the model.
   if (isTaskCommand(message)) return fetchTaskCommand(message)
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), isFinanceQuestion(message) || mayBePublisherTurn(message, Boolean(context.pendingPublisher) || inPublisherConversation(context.history ?? [])) ? FINANCE_TIMEOUT_MS : TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), isFinanceQuestion(message) || isMailTurn(message, context.history ?? []) || mayBePublisherTurn(message, Boolean(context.pendingPublisher) || inPublisherConversation(context.history ?? [])) ? FINANCE_TIMEOUT_MS : TIMEOUT_MS)
 
   try {
     const res = await stanleyFetch('/.netlify/functions/gieniu-command', {

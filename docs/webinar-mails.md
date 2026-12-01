@@ -299,3 +299,9 @@ AUTO włączone (Filip), PAUZA wyłączona; ta runda ich nie zmieniała. Do bazy
   (INACTIVE 2629, BOUNCED 210, NOT_SET 33, SPAM_COMPLAINT 5 wykluczone). Baza bezpiecznika ODBIORCY 2976, limit 3273.
 - Dry-run czwartek 26.11: 2976 odbiorców, wszystkie bezpieczniki OK. Health po wdrożeniu: `"odbiorcy":"Subskrybenci e-mail (SUBSCRIBED + VALID)"`, `"liczbaOdbiorcow":2978`
   (liczone na żywo). Szczegóły rundy: `docs/strategia-runda-2026-11-24.md`.
+
+## Wysyłka na polecenie (Stanley, od 2026-12-01)
+
+„wyślij maila … na webinar o 18”: Stanley sam pisze nowy mail o właściwym webinarze (`netlify/shared/webinarFacts.js`: wtorek 18:00 językowy, czwartek 18:00 pamięciowy; we wtorek/czwartek przed 18:00 „dziś” = dzisiejszy). Model pisze tylko treść (JSON), HTML pod edytor HTML w Wix składa `mailCompose.js` (stały układ, jedyny znacznik `{{WEBINAR_URL}}`). Szkic leży w sklepie `webinar-mail` (`drafts/<id>`).
+
+Panel pokazuje kartę podglądu (temat, nadawca, liczba odbiorców, termin, link, wyrenderowany mail) i 3 tematy. Odpowiedzi: „wyślij” (temat 1), „wyślij 2/3”, „wyślij test” (tylko kontakt testowy), „nie”, albo poprawka („krócej”, „dodaj …”) → nowy szkic i nowy podgląd. Dopiero „wyślij” publikuje: `manual-send` z `confirm: true`, ta sama `createAndPublish`, subskrybenci + BEZPIECZNIK ODBIORCY, sendAt ≥ 30 min. AUTO/PAUZA tego nie blokują (polecenie Filipa); „dziś już była kampania tego webinaru” jest ostrzeżeniem w podglądzie. „… z kolejki” wysyła następny szablon z kolejki zamiast nowego maila (zużywa go jak automat).

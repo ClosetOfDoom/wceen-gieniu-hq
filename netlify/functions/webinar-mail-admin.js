@@ -8,7 +8,11 @@
 //   POST { action: 'dry-run', slot }                 the whole run for the next wake-up, without publishing
 //   POST { action: 'send-test', slot, variant? }     "Wyślij test": the same Create + Publish as production, sendAt now+31 min,
 //                                                    to exactly ONE contact (testContactId); any other audience is rejected
-// Nothing here can publish a campaign to the audience (contacts-all): only webinar-mail-run does that.
+//   POST { action: 'draft-save' | 'draft-get' }        a mail Stanley wrote (mailCompose.js), kept until sent
+//   POST { action: 'manual-preview', slot, sendAt, draftId? | file? }   what a manual send would do (no Wix write)
+//   POST { action: 'manual-send', …, confirm: true }  Stanley's "wyślij" after Filip's yes: the SAME createAndPublish path,
+//                                                    subscribers + BEZPIECZNIK ODBIORCY; without confirm: true nothing goes out
+//                                                    (test: true → only the one test contact). contacts-all is never an audience.
 //
 // v2 (export default, Request → Response) like webinar-mail-run: Netlify Blobs with strong consistency needs the v2
 // runtime environment (the old v1 handler failed in production with "uncachedEdgeURL" not configured).

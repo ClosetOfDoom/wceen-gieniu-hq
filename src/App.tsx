@@ -24,6 +24,7 @@ import { CampaignInspector } from './components/CampaignInspector'
 import { MetaWorldPanel } from './components/MetaWorldPanel'
 import { GoalBar } from './components/GoalBar'
 import { TodayPanel } from './components/TodayPanel'
+import { MailPreviewCard, type MailPreview } from './components/MailPreviewCard'
 import { PushButton } from './components/PushButton'
 import {
   ppOrdersGoal, revenueGoal, cpaGoal, roasGoal, MONTHLY_REVENUE_TARGET,
@@ -380,6 +381,7 @@ function getTtsErrorMessage(err: string): string {
 function RightPanel({
   response,
   blocks,
+  mailPreview,
   chart,
   lastQuery,
   voiceUnlocked,
@@ -418,6 +420,7 @@ function RightPanel({
 }: {
   response: string
   blocks?: FinanceBlock[]
+  mailPreview?: MailPreview | null
   chart?: InsightChartSpec
   lastQuery?: string
   voiceUnlocked?: boolean
@@ -534,6 +537,8 @@ function RightPanel({
             )}
 
             {chart && <InsightChart spec={chart} />}
+
+            {mailPreview && <MailPreviewCard preview={mailPreview} />}
           </>
         ) : thinking ? (
           /* Working — a pulse, not a sentence. Nothing here reaches TTS. */
@@ -889,6 +894,7 @@ export default function App() {
   const [response, setResponse]           = useState('')
   const [responseSpoken, setResponseSpoken] = useState('')
   const [responseBlocks, setResponseBlocks]   = useState<FinanceBlock[] | undefined>(undefined)
+  const [responseMailPreview, setResponseMailPreview] = useState<MailPreview | null>(null)
   const [responseChart, setResponseChart]   = useState<InsightChartSpec | undefined>(undefined)
   const [speaking, setSpeaking]           = useState(false)
   const [thinking, setThinking]           = useState(false)
@@ -1092,6 +1098,7 @@ export default function App() {
     setResponse(displayText)
     setResponseSpoken(spokenText)
     setResponseBlocks(gr.blocks)
+    setResponseMailPreview(gr.mailPreview ?? null)
     setResponseChart(gr.chart)
     setTtsError('')
     // eslint-disable-next-line no-console
@@ -1268,7 +1275,7 @@ export default function App() {
       }
       // The one and only utterance for this query — the final answer.
       delivered = true
-      speakAnswer({ displayText: cmdResult.answerText, spokenText: cmdResult.speechText, trusted: cmdResult.intent === 'finance' || cmdResult.intent === 'publisher' || cmdResult.intent === 'webinar_mail', blocks: cmdResult.blocks }, query)
+      speakAnswer({ displayText: cmdResult.answerText, spokenText: cmdResult.speechText, trusted: cmdResult.intent === 'finance' || cmdResult.intent === 'publisher' || cmdResult.intent === 'webinar_mail', blocks: cmdResult.blocks, mailPreview: cmdResult.mailPreview ?? null }, query)
       // Then a subtle, silent visual mood accent (never audio, never blocking).
       if (isDayResultQuery(query) && perf?.real_roas != null) showResultMood(perf.real_roas)
     } catch (err) {
@@ -2213,6 +2220,7 @@ export default function App() {
       <RightPanel
         response={response}
         blocks={responseBlocks}
+        mailPreview={responseMailPreview}
         chart={responseChart}
         lastQuery={lastQuery}
         voiceUnlocked={voiceUnlocked}

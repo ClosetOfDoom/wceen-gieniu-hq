@@ -29,6 +29,9 @@ function wrap(kv) {
       return next
     },
     /** Subject overrides set from Stanley / the tab: { [templateFile]: subject }. The template file stays as it is. */
+    /** Mails Stanley wrote (mailCompose.js), kept until sent: { id, slot, subjects, preheader, html, content, createdAt }. */
+    async saveDraft(draft) { await kv.setJSON(`drafts/${draft.id}`, draft); return draft },
+    async getDraft(id) { return kv.getJSON(`drafts/${id}`) },
     async getSubjectOverrides() { return (await kv.getJSON('subject-overrides')) ?? {} },
     async setSubjectOverride(file, subject) {
       const cur = (await kv.getJSON('subject-overrides')) ?? {}

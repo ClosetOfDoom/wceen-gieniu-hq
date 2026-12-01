@@ -551,3 +551,93 @@ export function buildAlerts({ state, lastRun, runToday, queues, now, log = [] },
   }
   return alerts
 }
+
+// ── Manual send (Stanley: "wyślij maila …") ──────────────────────────────────────
+//
+// Filip 2026-12-01: when he tells Stanley to send, Stanley sends — after showing the mail and asking at most about the
+// subject. The SAME publication path as the 06:00 run (createAndPublish, the e-mail subscribers, BEZPIECZNIK ODBIORCY,
+// link 200, no raw tags, sendAt ≥ 30 min ahead), logged as a production send so the automat never sends the template
+// again. What differs: the command is Filip's, so AUTO / PAUZA do not stop it, and "already a campaign of this webinar
+// today" is a warning shown in the preview, not a stop.
+
+/** Text of a mail for the preview: no tags, no styles, links shown as their target. */
+export function mailPreviewText(html, url) {
+  return String(html)
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<title>[\s\S]*?<\/title>/i, ' ')
+    .replace(/<a [^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_, href, t) => `${t.replace(/<[^>]+>/g, '').trim()} [${href === '{{WEBINAR_URL}}' ? url : href}]`)
+    .replace(/<\/(p|div|tr|h\d|li)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim()
+}
+
+/**
+ * Prepare (dryRun) or publish one manual send.
+ *   { slot, file?, sendAt (ISO), now, deps: { store, wix, loadTemplates, checkUrl }, dryRun }
+ * → { ok, plan: { slot, file, subject, preheader, url, sendAt, recipients, fromName, text }, warnings[], failed[], campaignId? }
+ */
+export async function manualSend({ slot, file = null, draft = null, subject = null, sendAt, now = new Date(), deps, dryRun = true, test = false, config = WEBINAR_MAIL_CONFIG }) {
+  const { store, wix } = deps
+  if (!config.slots[slot]) return { ok: false, failed: [`nieznany slot ${slot}`] }
+  const log = await store.getLog()
+  let entry
+  let sourceHtml
+  if (draft) {
+    // A mail Stanley wrote (mailCompose.js): not a queue template, so it uses nothing up.
+    sourceHtml = draft.html
+    entry = { file: `draft-${draft.id}`, subject: parseTemplate(draft.html).subject, preheader: draft.preheader ?? '', used: false, blocked: [] }
+  } else {
+    const templates = await deps.loadTemplates(slot)
+    const queue = buildQueue(slot, templates, log, config)
+    entry = file ? queue.entries.find((e) => e.file === file) : queue.next
+    if (!entry) return { ok: false, failed: [file ? `nie ma szablonu ${file}` : 'kolejka tego webinaru jest pusta'] }
+    if (entry.used) return { ok: false, failed: [`szablon ${entry.file} już wyszedł`] }
+    if (entry.blocked?.length) return { ok: false, failed: [`szablon ${entry.file} zablokowany: ${entry.blocked.join(', ')}`] }
+    sourceHtml = templates.find((t) => t.file === entry.file).html
+  }
+  if (subject) {
+    const v = validateSubject(subject)
+    if (v.blocked.length) return { ok: false, failed: [`temat zablokowany: ${v.blocked.join(', ')}`] }
+    entry = { ...entry, subject }
+    sourceHtml = sourceHtml.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(subject)}</title>`)
+  }
+  const url = config.slots[slot].variants.landing ?? Object.values(config.slots[slot].variants)[0]
+  const { html, unresolved } = renderCampaignHtml(sourceHtml, url, config)
+  const at = test ? testSendAt(now, config) : new Date(sendAt)
+  const today = warsawParts(now).date
+  const [account, link, sendsToday, recipients, baseline] = await Promise.all([
+    wix.accountDetails().catch((e) => ({ status: `BŁĄD: ${scrub(e.message)}` })),
+    deps.checkUrl(url).catch((e) => ({ status: 0, error: scrub(e.message) })),
+    // The preview must be quick (Stanley waits for it inside one function call): no campaign scan, the count only.
+    test || dryRun ? [] : findSendsToday({ slot, today: warsawParts(at).date, wix, knownIds: [] }, config).catch(() => null),
+    test ? { audience: testAudience(config), count: 1 }
+      : dryRun ? (wix.countEmailSubscribers ? wix.countEmailSubscribers() : Promise.reject(new Error('brak licznika subskrybentów'))).then((n) => ({ count: n, total: n, name: config.audience.name })).catch((e) => ({ error: scrub(e.message) }))
+      : resolveProductionAudience(wix, config).catch((e) => ({ error: hideEmails(scrub(e.message)).slice(0, 300) })),
+    recipientsBaseline(store, config),
+  ])
+  const checks = evaluateSafeguards({ account, subject: entry.subject, link, sendsToday: [], state: { pause: false }, sendAt: at, now, unresolved }, config)
+  if (!test) checks.push(evaluateRecipients(recipients, baseline, config))
+  const failed = checks.filter((c) => !c.ok).map((c) => `${c.id}: ${c.detail}`)
+  const warnings = []
+  if (sendsToday === null) warnings.push('nie udało się sprawdzić, czy tego dnia jest już kampania tego webinaru')
+  else if (sendsToday.length) warnings.push(`tego dnia jest już ${sendsToday.length} kampania/e tego webinaru w Wix`)
+  const plan = {
+    slot, file: entry.file, subject: entry.subject, preheader: entry.preheader, url, sendAt: at.toISOString(), test,
+    recipients: recipients.error ? null : recipients.count, fromName: config.slots[slot].fromName, text: mailPreviewText(sourceHtml, url), html,
+  }
+  if (failed.length || dryRun) return { ok: failed.length === 0, dryRun, plan, warnings, failed }
+
+  const key = `${test ? 'TEST-MANUAL' : 'MANUAL'}-${today}-${slot}-${entry.file}${test ? `-${now.getTime()}` : ''}`
+  if (!test && log.some((e) => e.key === key && isProductionSend(e))) return { ok: false, plan, warnings, failed: ['ten mail już został dziś wysłany ręcznie'] }
+  let campaignId = null
+  let sender = null
+  try {
+    ;({ campaignId, sender } = await createAndPublish({ wix, subject: entry.subject, preheader: entry.preheader, html, sendAt: at.toISOString(), audience: recipients.audience, fromName: config.slots[slot].fromName, test }, config))
+  } catch (e) {
+    await store.addLog({ key, date: today, slot, variant: 'landing', url, campaignId: e.campaignId ?? null, templateFile: entry.file, subject: entry.subject, sendAt: at.toISOString(), status: test ? LOG_STATUS.TEST_FAILED : LOG_STATUS.FAILED, error: scrub(e.message), manual: true, test, createdAt: now.toISOString(), dryRun: false })
+    return { ok: false, plan, warnings, failed: [`publikacja: ${scrub(e.message)}`] }
+  }
+  await store.addLog({ key, date: today, slot, variant: 'landing', url, campaignId, templateFile: entry.file, subject: entry.subject, sendAt: at.toISOString(), status: test ? LOG_STATUS.TEST : LOG_STATUS.SCHEDULED, sender, recipients: recipients.count, manual: true, test, createdAt: now.toISOString(), dryRun: false })
+  if (!test && typeof store.setRecipients === 'function') await store.setRecipients({ count: recipients.count, at: now.toISOString() }).catch(() => {})
+  return { ok: true, dryRun: false, plan, warnings, failed: [], campaignId, sender, to: test ? config.testRecipient : null }
+}

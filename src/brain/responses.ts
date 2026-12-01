@@ -136,6 +136,8 @@ export interface GieniuResponse {
   trusted?: boolean
   /** Finance answers: structured blocks the panel renders instead of the plain text (displayText stays the fallback / copy source). */
   blocks?: FinanceBlock[]
+  /** A mail Stanley prepared to send (gieniu-command mailPreview): shown as a card with the rendered mail. */
+  mailPreview?: import('../components/MailPreviewCard').MailPreview | null
 }
 
 export function wrapResponse(displayText: string, spokenText?: string, chart?: InsightChartSpec): GieniuResponse {

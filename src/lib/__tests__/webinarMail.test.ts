@@ -1176,3 +1176,59 @@ describe('Tuesday templates follow the wceen.com/webinar-jezyk-w-17h page', () =
     expect(all).toContain('Language Tutor Prompt Engineer')
   })
 })
+
+// ── Manual send (Stanley "wyślij maila"): preview, then the same publication path ───────────────────────────
+describe('manual send through webinar-mail-admin', () => {
+  const now = new Date('2026-12-02T10:00:00Z') // Wednesday 11:00 Warsaw
+  const sendAt = '2026-12-02T10:31:00.000Z'
+  it('preview writes nothing to Wix and shows the text with the real link', async () => {
+    const s = setup({ auto: false })
+    const r = await adminAction({ action: 'manual-preview', body: { slot: 'thursday', sendAt }, deps: s.deps, now })
+    expect(r).toMatchObject({ ok: true, dryRun: true, plan: { slot: 'thursday', file: '01-t.html', recipients: SUBSCRIBERS.length, fromName: 'Marek Szurawski', url: 'https://www.wceen.com/darmowy-webinar' } })
+    expect((r as unknown as { plan: { text: string } }).plan.text).toContain('https://www.wceen.com/darmowy-webinar')
+    expect(s.calls.create).not.toHaveBeenCalled()
+    expect(s.calls.publish).not.toHaveBeenCalled()
+  })
+  it('the send needs confirm: true; with it, AUTO off does not stop it, it goes to the subscribers and uses the template up', async () => {
+    const s = setup({ auto: false })
+    expect(await adminAction({ action: 'manual-send', body: { slot: 'thursday', sendAt }, deps: s.deps, now })).toMatchObject({ ok: false })
+    expect(s.calls.publish).not.toHaveBeenCalled()
+    const r = await adminAction({ action: 'manual-send', body: { slot: 'thursday', sendAt, confirm: true }, deps: s.deps, now })
+    expect(r).toMatchObject({ ok: true, plan: { file: '01-t.html' } })
+    expect(s.calls.publish.mock.calls[0][1]).toMatchObject({ sendAt, audience: { contactIds: SUBSCRIBERS } })
+    const log = await s.store.getLog()
+    expect(buildQueue('thursday', [T(1), T(2)], log).next?.file).toBe('02-t.html') // the automat will not send 01 again
+  })
+  it('less than 30 minutes ahead is refused before any Wix write', async () => {
+    const s = setup()
+    const r = await adminAction({ action: 'manual-send', body: { slot: 'thursday', sendAt: '2026-12-02T10:10:00.000Z', confirm: true }, deps: s.deps, now })
+    expect(r).toMatchObject({ ok: false })
+    expect(String((r as { error?: string }).error)).toContain('SENDAT_W_PRZYSZLOSCI')
+    expect(s.calls.publish).not.toHaveBeenCalled()
+  })
+})
+
+describe('drafts Stanley writes: saved, previewed, tested and sent on the same path', () => {
+  const now = new Date('2026-12-01T10:00:00Z')
+  const html = `<title>Dziś o 18:00: Język w 17 godzin</title><meta name="preheader" content="p"><p>Cześć</p><a href="{{WEBINAR_URL}}">Zapisuję się</a>`
+  it('draft-save → manual-preview (no Wix write) → test to the one contact → send to the subscribers; the queue is untouched', async () => {
+    const s = setup({ auto: false })
+    const saved = await adminAction({ action: 'draft-save', body: { slot: 'tuesday', html, subjects: ['Dziś o 18:00: Język w 17 godzin'] }, deps: s.deps, now }) as { ok: boolean; id: string }
+    expect(saved.ok).toBe(true)
+    const p = await adminAction({ action: 'manual-preview', body: { slot: 'tuesday', draftId: saved.id, sendAt: '2026-12-01T10:31:00.000Z' }, deps: s.deps, now })
+    expect(p).toMatchObject({ ok: true, plan: { file: `draft-${saved.id}`, subject: 'Dziś o 18:00: Język w 17 godzin', fromName: 'Filip Dąbrowski' } })
+    expect(s.calls.publish).not.toHaveBeenCalled()
+    const t = await adminAction({ action: 'manual-send', body: { slot: 'tuesday', draftId: saved.id, test: true }, deps: s.deps, now })
+    expect(t).toMatchObject({ ok: true })
+    expect(s.calls.publish.mock.calls[0][1].audience).toEqual({ contactIds: [CFG.testContactId] })
+    const r = await adminAction({ action: 'manual-send', body: { slot: 'tuesday', draftId: saved.id, subject: 'Ostatnie zaproszenie: język w 17 godzin', sendAt: '2026-12-01T10:31:00.000Z', confirm: true }, deps: s.deps, now })
+    expect(r).toMatchObject({ ok: true, plan: { subject: 'Ostatnie zaproszenie: język w 17 godzin' } })
+    expect(s.calls.publish.mock.calls[1][1]).toMatchObject({ audience: { contactIds: SUBSCRIBERS } })
+    expect(s.calls.create.mock.calls[1][0].html).toContain('href="https://www.wceen.com/webinar-jezyk-w-17h"')
+    expect(buildQueue('tuesday', [T(1)], await s.store.getLog()).next?.file).toBe('01-t.html') // a draft uses no template up
+  })
+  it('a draft without the link tag is refused', async () => {
+    const s = setup()
+    expect(await adminAction({ action: 'draft-save', body: { slot: 'tuesday', html: '<title>x</title><p>bez linku</p>' }, deps: s.deps, now })).toMatchObject({ ok: false })
+  })
+})

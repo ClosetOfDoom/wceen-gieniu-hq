@@ -4,7 +4,7 @@
 import {
   SLOT_NAMES, buildQueue, buildAlerts, ctrOf, nextVariant, nextWakeUp, renderCampaignHtml,
   runWebinarMail, slotForWeekday, warsawParts, warsawLocalToUtc, validateSubject, parseTemplate,
-  assertTestAudience, createAndPublish, testAudience, testSendAt,
+  assertTestAudience, createAndPublish, testAudience, testSendAt, manualSend,
 } from './webinarMail.js'
 import { WEBINAR_MAIL_CONFIG } from './webinarMailConfig.js'
 import { LOG_STATUS, isProductionSend, isTestEntry, sendStatusView } from './webinarMailStatus.js'
@@ -92,6 +92,36 @@ export async function adminAction({ action, body, deps, now = new Date(), config
     case 'ack': {
       const last = await store.getLastRun()
       return { ok: true, state: await store.setState({ ackedRunAt: last?.at ?? null }) }
+    }
+    case 'draft-save': {
+      // A mail Stanley wrote: stored until sent, referred to by id in the preview / send.
+      const slot = String(body.slot ?? '')
+      if (!SLOT_NAMES.includes(slot)) return { ok: false, error: 'slot: tuesday albo thursday' }
+      if (typeof body.html !== 'string' || !body.html.includes(config.placeholder)) return { ok: false, error: `szkic bez ${config.placeholder}` }
+      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+      await store.saveDraft({ id, slot, subjects: body.subjects ?? [], preheader: body.preheader ?? '', html: body.html, content: body.content ?? null, createdAt: now.toISOString() })
+      return { ok: true, id }
+    }
+    case 'draft-get': {
+      const draft = await store.getDraft(String(body.id ?? ''))
+      return draft ? { ok: true, draft } : { ok: false, error: 'nie ma takiego szkicu' }
+    }
+    case 'manual-preview':
+    case 'manual-send': {
+      // Stanley's 'wyślij maila': preview first (no Wix write), then the send after Filip's explicit yes (confirm: true).
+      const slot = String(body.slot ?? '')
+      if (!SLOT_NAMES.includes(slot)) return { ok: false, error: 'slot: tuesday albo thursday' }
+      const sendAt = String(body.sendAt ?? '')
+      if (body.test !== true && !Number.isFinite(Date.parse(sendAt))) return { ok: false, error: 'sendAt: data ISO' }
+      const send = action === 'manual-send'
+      if (send && body.test !== true && body.confirm !== true) return { ok: false, error: 'wysyłka wymaga confirm: true' }
+      let draft = null
+      if (body.draftId) {
+        draft = await store.getDraft(String(body.draftId))
+        if (!draft) return { ok: false, error: `nie ma szkicu ${body.draftId}` }
+      }
+      const r = await manualSend({ slot, file: body.file ? String(body.file) : null, draft, subject: body.subject ? String(body.subject) : null, sendAt, now, deps, dryRun: !send, test: body.test === true, config })
+      return { ...r, ok: r.ok, error: r.failed?.length ? r.failed.join(' | ') : undefined }
     }
     case 'set-subject': {
       // { slot, file, subject } — a new subject for one queued template (null subject = back to the file's own).
