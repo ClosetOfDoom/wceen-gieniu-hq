@@ -108,9 +108,9 @@ export const WEBINAR_MAIL_CONFIG = Object.freeze({
       dir: 'webinar-mails/thursday',
       /** Sender name of the Thursday mails (the address stays the same). */
       fromName: 'Marek Szurawski',
+      /** Filip's rule (2026-12-01): registration for the memory webinar is linked ONLY to the landing page, everywhere. */
       variants: Object.freeze({
         landing: 'https://www.wceen.com/darmowy-webinar',
-        clickmeeting: 'https://fundacjawceen.clickmeeting.com/pamiec-czwartek/register',
       }),
       markers: Object.freeze(['pamiec-czwartek', 'darmowy-webinar']),
     }),

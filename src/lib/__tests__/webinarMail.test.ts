@@ -358,24 +358,26 @@ describe('link variants', () => {
     }
   })
 
-  it('Thursday still alternates landing / ClickMeeting, independently of Tuesday', async () => {
-    const s = setup()
-    await run(s, new Date('2026-12-01T05:00:00Z')) // Tue → landing
-    await run(s, new Date('2026-12-03T05:00:00Z')) // Thu → landing (its own first)
-    await run(s, new Date('2026-12-10T05:00:00Z')) // Thu → clickmeeting
-    const log = await s.store.getLog()
-    expect(log.map((e) => `${e.slot}:${e.variant}`)).toEqual(['tuesday:landing', 'thursday:landing', 'thursday:clickmeeting'])
+  it('Thursday (memory webinar) links ONLY the landing page too (Filip 2026-12-01), every time', async () => {
+    expect(Object.keys(CFG.slots.thursday.variants)).toEqual(['landing'])
     expect(CFG.slots.thursday.variants.landing).toBe('https://www.wceen.com/darmowy-webinar')
+    const s = setup()
+    await run(s, new Date('2026-12-03T05:00:00Z'))
+    await run(s, new Date('2026-12-10T05:00:00Z'))
+    const log = await s.store.getLog()
+    expect(log.map((e) => `${e.slot}:${e.variant}`)).toEqual(['thursday:landing', 'thursday:landing'])
+    for (const c of s.calls.create.mock.calls) expect(c[0].html).not.toMatch(/clickmeeting/)
   })
 
-  it('a failed or dry run does not move the alternation', () => {
+  it('the alternation mechanism (kept for a slot with two links) is not moved by a failed or dry run', () => {
+    const two = { ...CFG, slots: { ...CFG.slots, thursday: { ...CFG.slots.thursday, variants: { landing: 'https://a.example/', other: 'https://b.example/' } } } } as typeof CFG
     const log: LogEntry[] = [
       { key: '2026-12-03-thursday', date: '2026-12-03', slot: 'thursday', variant: 'landing', templateFile: 'x', subject: 's', status: 'scheduled' },
-      { key: '2026-12-10-thursday', date: '2026-12-10', slot: 'thursday', variant: 'clickmeeting', templateFile: 'y', subject: 's', status: 'failed' },
-      { key: '2026-12-17-thursday', date: '2026-12-17', slot: 'thursday', variant: 'clickmeeting', templateFile: 'z', subject: 's', status: 'scheduled', dryRun: true },
+      { key: '2026-12-10-thursday', date: '2026-12-10', slot: 'thursday', variant: 'other', templateFile: 'y', subject: 's', status: 'failed' },
+      { key: '2026-12-17-thursday', date: '2026-12-17', slot: 'thursday', variant: 'other', templateFile: 'z', subject: 's', status: 'scheduled', dryRun: true },
     ]
-    expect(nextVariant('thursday', log)).toBe('clickmeeting')
-    expect(nextVariant('tuesday', log)).toBe('landing')
+    expect(nextVariant('thursday', log, two)).toBe('other')
+    expect(nextVariant('thursday', log)).toBe('landing')
   })
 })
 
@@ -550,7 +552,7 @@ describe('admin actions', () => {
   it('send-test does not use the template up and does not move the link variant (logged as TEST)', async () => {
     const s = setup()
     await adminAction({ action: 'send-test', body: { slot: 'tuesday', variant: 'landing' }, deps: s.deps })
-    await adminAction({ action: 'send-test', body: { slot: 'thursday', variant: 'clickmeeting' }, deps: s.deps })
+    await adminAction({ action: 'send-test', body: { slot: 'thursday', variant: 'landing' }, deps: s.deps })
     const log = await s.store.getLog()
     expect(log).toHaveLength(2)
     expect(log.every((e) => e.test === true && e.status === 'test' && e.key.startsWith('TEST-'))).toBe(true)
