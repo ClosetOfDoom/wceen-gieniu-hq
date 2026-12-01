@@ -24,3 +24,26 @@ export async function loadTemplates(dir) {
   }
   throw new Error(`Nie znaleziono folderu szablonów ${dir}: ${lastError?.code ?? lastError?.message}`)
 }
+
+const escapeTitle = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/**
+ * Templates with their subject overrides applied: the <title> (= the subject) is replaced in memory, the file on disk is
+ * untouched. overrides: { [file]: { subject } | string }.
+ */
+export function applySubjectOverrides(templates, overrides = {}) {
+  return templates.map((t) => {
+    const o = overrides?.[t.file]
+    const subject = typeof o === 'string' ? o : o?.subject
+    if (!subject) return t
+    return { ...t, html: t.html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeTitle(subject)}</title>`), subjectOverride: subject }
+  })
+}
+
+/** loadTemplates for one slot dir, with the store's subject overrides applied (overrides unreadable → plain templates). */
+export async function loadTemplatesWithOverrides(dir, store) {
+  const templates = await loadTemplates(dir)
+  let overrides = {}
+  try { overrides = store?.getSubjectOverrides ? await store.getSubjectOverrides() : {} } catch { /* plain templates */ }
+  return applySubjectOverrides(templates, overrides)
+}

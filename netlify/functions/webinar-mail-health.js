@@ -11,7 +11,7 @@
 import { healthSummary } from '../shared/webinarMailAdmin.js'
 import { createBlobStore } from '../shared/webinarMailStore.js'
 import { createWixClient } from '../shared/webinarMailWix.js'
-import { loadTemplates } from '../shared/webinarMailTemplates.js'
+import { loadTemplatesWithOverrides } from '../shared/webinarMailTemplates.js'
 import { readBuildHash } from '../shared/buildInfo.js'
 import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
 
@@ -25,7 +25,7 @@ export default async function handler(req) {
   const failing = { getState: unavailable, getLog: unavailable, getLastRun: unavailable, getRun: unavailable }
   let wix = null
   try { wix = createWixClient({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID }) } catch (e) { console.error('[webinar-mail-health] wix init failed:', String(e?.message ?? e).slice(0, 200)) }
-  const deps = { store: store ?? failing, wix, loadTemplates: (slot) => loadTemplates(WEBINAR_MAIL_CONFIG.slots[slot].dir) }
+  const deps = { store: store ?? failing, wix, loadTemplates: (slot) => loadTemplatesWithOverrides(WEBINAR_MAIL_CONFIG.slots[slot].dir, store) }
   const body = await healthSummary({ deps, build: await readBuildHash() })
   return new Response(JSON.stringify(body), { status: 200, headers })
 }

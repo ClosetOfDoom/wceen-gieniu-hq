@@ -14,7 +14,7 @@
 import { runWebinarMail } from '../shared/webinarMail.js'
 import { createWixClient, checkUrl } from '../shared/webinarMailWix.js'
 import { createBlobStore } from '../shared/webinarMailStore.js'
-import { loadTemplates } from '../shared/webinarMailTemplates.js'
+import { loadTemplatesWithOverrides } from '../shared/webinarMailTemplates.js'
 import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
 
 /** A Wix client whose every call fails with the same clear message (missing env), so the run records it. */
@@ -32,11 +32,12 @@ export default async function handler() {
   } catch (e) {
     wix = unavailableWix(e.message)
   }
+  const store = createBlobStore()
   const deps = {
-    store: createBlobStore(),
+    store,
     wix,
     checkUrl,
-    loadTemplates: (slot) => loadTemplates(WEBINAR_MAIL_CONFIG.slots[slot].dir),
+    loadTemplates: (slot) => loadTemplatesWithOverrides(WEBINAR_MAIL_CONFIG.slots[slot].dir, store),
   }
   const outcome = await runWebinarMail({ now, deps, dryRun })
   // One log line per run; never the key, never the HTML.

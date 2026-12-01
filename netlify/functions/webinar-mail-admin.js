@@ -18,7 +18,7 @@ import { withStanleyAuthV2 } from '../shared/auth.js'
 import { adminStatus, adminAction } from '../shared/webinarMailAdmin.js'
 import { createWixClient, checkUrl } from '../shared/webinarMailWix.js'
 import { createBlobStore } from '../shared/webinarMailStore.js'
-import { loadTemplates } from '../shared/webinarMailTemplates.js'
+import { loadTemplatesWithOverrides } from '../shared/webinarMailTemplates.js'
 import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
@@ -31,7 +31,8 @@ export default withStanleyAuthV2(async (req) => {
     return json(503, { error: e.message })
   }
   try {
-    const deps = { store: createBlobStore(), wix, checkUrl, loadTemplates: (slot) => loadTemplates(WEBINAR_MAIL_CONFIG.slots[slot].dir) }
+    const store = createBlobStore()
+    const deps = { store, wix, checkUrl, loadTemplates: (slot) => loadTemplatesWithOverrides(WEBINAR_MAIL_CONFIG.slots[slot].dir, store) }
     if (req.method === 'GET') return json(200, await adminStatus({ deps }))
     if (req.method !== 'POST') return json(405, { error: 'GET albo POST' })
     let body

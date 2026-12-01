@@ -3,7 +3,7 @@
 
 import {
   SLOT_NAMES, buildQueue, buildAlerts, ctrOf, nextVariant, nextWakeUp, renderCampaignHtml,
-  runWebinarMail, slotForWeekday, warsawParts, warsawLocalToUtc,
+  runWebinarMail, slotForWeekday, warsawParts, warsawLocalToUtc, validateSubject, parseTemplate,
   assertTestAudience, createAndPublish, testAudience, testSendAt,
 } from './webinarMail.js'
 import { WEBINAR_MAIL_CONFIG } from './webinarMailConfig.js'
@@ -92,6 +92,23 @@ export async function adminAction({ action, body, deps, now = new Date(), config
     case 'ack': {
       const last = await store.getLastRun()
       return { ok: true, state: await store.setState({ ackedRunAt: last?.at ?? null }) }
+    }
+    case 'set-subject': {
+      // { slot, file, subject } — a new subject for one queued template (null subject = back to the file's own).
+      const slot = String(body.slot ?? '')
+      if (!SLOT_NAMES.includes(slot)) return { ok: false, error: 'slot: tuesday albo thursday' }
+      const file = String(body.file ?? '')
+      const [log, templates] = await Promise.all([store.getLog(), deps.loadTemplates(slot)])
+      const t = templates.find((x) => x.file === file)
+      if (!t) return { ok: false, error: `nie ma szablonu ${file} w slocie ${slot}` }
+      if (buildQueue(slot, [t], log, config).usedCount > 0) return { ok: false, error: `szablon ${file} już wyszedł — temat zmienia się tylko w kolejce` }
+      const old = parseTemplate(t.html).subject
+      if (body.subject == null || String(body.subject).trim() === '') { await store.setSubjectOverride(file, null); return { ok: true, slot, file, old, subject: null } }
+      const subject = String(body.subject).replace(/\s+/g, ' ').trim()
+      const v = validateSubject(subject)
+      if (v.blocked.length) return { ok: false, error: `temat zablokowany: ${v.blocked.join(', ')}`, subject }
+      await store.setSubjectOverride(file, subject)
+      return { ok: true, slot, file, old, subject, warnings: v.warnings }
     }
     case 'set-registrations': {
       const key = String(body.key ?? '')

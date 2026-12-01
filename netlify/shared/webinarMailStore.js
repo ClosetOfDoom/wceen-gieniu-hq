@@ -28,6 +28,14 @@ function wrap(kv) {
       await kv.setJSON('state', next)
       return next
     },
+    /** Subject overrides set from Stanley / the tab: { [templateFile]: subject }. The template file stays as it is. */
+    async getSubjectOverrides() { return (await kv.getJSON('subject-overrides')) ?? {} },
+    async setSubjectOverride(file, subject) {
+      const cur = (await kv.getJSON('subject-overrides')) ?? {}
+      if (subject == null) delete cur[file]; else cur[file] = { subject, at: new Date().toISOString() }
+      await kv.setJSON('subject-overrides', cur)
+      return cur
+    },
     async getLog() {
       const keys = await kv.list('log/')
       const rows = await Promise.all(keys.map((k) => kv.getJSON(k)))

@@ -13,6 +13,10 @@ import { fetchOrdersInRange } from '../shared/productCatalog.js'
 import { businessDay, businessToday, businessDaysAgo, businessWeekStart } from '../shared/businessDay.js'
 import { isFinanceQuestion } from '../shared/financeIntent.js'
 import { isMailQueueQuestion, answerMailQueue } from '../shared/mailQueueAnswer.js'
+import { answerSubjectChange } from '../shared/mailSubjectChange.js'
+import { loadTemplates } from '../shared/webinarMailTemplates.js'
+import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
+import { callLlm } from '../shared/stanleyLlm.js'
 import { createWixClient } from '../shared/webinarMailWix.js'
 import { answerFinance } from '../shared/financeStanley.js'
 import { loadKnowledge, knowledgeContext } from '../shared/stanleyKnowledge.js'
@@ -2031,20 +2035,36 @@ const handlerImpl = async (event) => {
   // Claude with tools over the Publisher API (/api/zewn) — the Publisher is the single source of truth, Stanley keeps no copy.
   // The browser sends the last few messages (context.history): the gateway itself is stateless, so this is the only
   // memory of the conversation ("To which date, sir?" → "Friday 19:00").
+  // The automat's state lives in Netlify Blobs, which this v1 function cannot read: ask the tab's v2 function (same site, same token).
+  const mailAdmin = async (init) => {
+    const base = process.env.URL || process.env.DEPLOY_PRIME_URL
+    if (!base) throw new Error('URL of the site unknown')
+    const res = await fetch(`${base}/.netlify/functions/webinar-mail-admin`, { ...init, headers: { 'Content-Type': 'application/json', [TOKEN_HEADER]: process.env.STANLEY_ACCESS_TOKEN ?? '' } })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok && init?.method !== 'POST') throw new Error(`webinar-mail-admin HTTP ${res.status}`)
+    return json
+  }
+  const automat = () => mailAdmin()
+  const earlyHistory = sanitizeHistory(ctx.history)
+
+  // Change the subject of a queued webinar mail ("change the subject of the upcoming email", then "2"): Stanley DOES it.
+  const subjectTurn = await answerSubjectChange({
+    message, history: earlyHistory,
+    deps: {
+      automat,
+      setSubject: (b) => mailAdmin({ method: 'POST', body: JSON.stringify({ action: 'set-subject', ...b }) }),
+      loadTemplates: (slot) => loadTemplates(WEBINAR_MAIL_CONFIG.slots[slot].dir),
+      llm: (system, user) => callLlm(system, user, { temperature: 0.7, max_tokens: 300, timeoutMs: 15000 }),
+    },
+  }).catch((e) => ({ answerText: `NO DATA: subject change failed (${String(e?.message ?? e).slice(0, 160)}), sir.`, speechText: 'The subject change failed, sir.', intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: [], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } }))
+  if (subjectTurn) return success(subjectTurn)
+
   // Outgoing mails ("is a mail queued for 12:00?"): Wix campaigns + the webinar-mail automat, no model.
   if (isMailQueueQuestion(message)) {
     let wix
     try { wix = createWixClient({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID }) } catch (e) {
       const fail = async () => { throw new Error(e.message) }
       wix = { listRecentCampaigns: fail, getCampaign: fail }
-    }
-    // The automat's state lives in Netlify Blobs, which this v1 function cannot read: ask the tab's v2 function (same site, same token).
-    const automat = async () => {
-      const base = process.env.URL || process.env.DEPLOY_PRIME_URL
-      if (!base) throw new Error('URL of the site unknown')
-      const res = await fetch(`${base}/.netlify/functions/webinar-mail-admin`, { headers: { [TOKEN_HEADER]: process.env.STANLEY_ACCESS_TOKEN ?? '' } })
-      if (!res.ok) throw new Error(`webinar-mail-admin HTTP ${res.status}`)
-      return res.json()
     }
     return success(await answerMailQueue({ deps: { wix, automat }, message }))
   }
