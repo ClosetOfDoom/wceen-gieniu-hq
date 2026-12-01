@@ -138,6 +138,8 @@ export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
         distributionStatus: c.distributionStatus ?? null,
         visibilityStatus: c.visibilityStatus ?? null,
         datePublished: c.publishingData?.datePublished ?? null,
+        /** When a SCHEDULED campaign goes out (ISO); null once sent or when Wix does not say. */
+        dateScheduled: c.dateScheduled ?? null,
         mailsSent: c.publishingData?.statistics?.total?.mailsSent ?? null,
         delivered: c.publishingData?.statistics?.emailCampaign?.delivered ?? null,
       }

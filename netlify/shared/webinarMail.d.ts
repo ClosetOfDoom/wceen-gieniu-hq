@@ -92,7 +92,7 @@ export interface WixLike {
   previewCampaign(id: string): Promise<{ html: string; emailSubject?: string }>
   createCampaign(input: { subject: string; preheader?: string; html: string }): Promise<string>
   publishCampaign(id: string, input: { subject: string; sendAt: string; audience: MailAudience }): Promise<unknown>
-  getCampaign(id: string): Promise<{ campaignId: string; distributionStatus: string | null; visibilityStatus: string | null; datePublished: string | null; mailsSent: number | null; delivered: number | null }>
+  getCampaign(id: string): Promise<{ campaignId: string; distributionStatus: string | null; visibilityStatus: string | null; datePublished: string | null; dateScheduled?: string | null; mailsSent: number | null; delivered: number | null }>
   deleteCampaign(id: string): Promise<unknown>
   campaignStats(ids: string[]): Promise<Record<string, { delivered: number; opened: number; clicked: number; bounced?: number }>>
   getSenderName?(): Promise<string | null>
@@ -102,6 +102,7 @@ export interface WixLike {
   countEmailSubscribers?(): Promise<number>
 }
 export function findSendsToday(args: { slot: SlotName; today: string; wix: WixLike; knownIds?: string[] }, config?: WebinarMailConfig): Promise<{ campaignId: string }[]>
+export function trackedLinkTargets(html: string): string[]
 
 export interface RunOutcome {
   status: 'skipped' | 'failed' | 'scheduled' | 'dry-run'

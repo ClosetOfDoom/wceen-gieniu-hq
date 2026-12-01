@@ -1266,7 +1266,7 @@ export default function App() {
       }
       // The one and only utterance for this query — the final answer.
       delivered = true
-      speakAnswer({ displayText: cmdResult.answerText, spokenText: cmdResult.speechText, trusted: cmdResult.intent === 'finance' || cmdResult.intent === 'publisher', blocks: cmdResult.blocks }, query)
+      speakAnswer({ displayText: cmdResult.answerText, spokenText: cmdResult.speechText, trusted: cmdResult.intent === 'finance' || cmdResult.intent === 'publisher' || cmdResult.intent === 'webinar_mail', blocks: cmdResult.blocks }, query)
       // Then a subtle, silent visual mood accent (never audio, never blocking).
       if (isDayResultQuery(query) && perf?.real_roas != null) showResultMood(perf.real_roas)
     } catch (err) {

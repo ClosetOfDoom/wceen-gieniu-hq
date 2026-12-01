@@ -10,7 +10,7 @@
 //
 // The in-memory twin has the same interface and is what the tests use.
 
-import { getStore } from '@netlify/blobs'
+import { connectLambda, getStore } from '@netlify/blobs'
 import { LOG_STATUS } from './webinarMailStatus.js'
 
 export const DEFAULT_STATE = Object.freeze({ auto: false, pause: false, ackedRunAt: null, autoChangedAt: null, updatedAt: null })
@@ -135,4 +135,10 @@ export function createMemoryKv(seed = {}) {
     async delete(key) { map.delete(key) },
     async list(prefix) { return [...map.keys()].filter((k) => k.startsWith(prefix)).sort() },
   }
+}
+
+/** The same store from a v1 (Lambda-compat) function such as gieniu-command: Blobs needs the event's context first. */
+export function createBlobStoreForLambda(event) {
+  if (event?.blobs) connectLambda(event)
+  return createBlobStore()
 }

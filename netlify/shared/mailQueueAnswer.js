@@ -1,0 +1,98 @@
+// mailQueueAnswer.js — "is there a mail queued for 12:00?", "what mails go out today?", "co jest w kolejce maili?".
+//
+// Answered WITHOUT the model, from two sources of truth:
+//   1. Wix Email Marketing: every PUBLISHED campaign that is SCHEDULED (with its dateScheduled) and the ones sent today.
+//      This also covers campaigns published by hand (e.g. the 12:00 invitation of 2026-12-01), which the automat's log does not know.
+//   2. The webinar-mail automat (Netlify Blobs + templates): AUTO / PAUZA and the next template of each slot.
+// Before this existed the question fell through to the dashboard model, which answered "orders does not exist".
+
+import { norm } from './publisherIntent.js'
+import { WEBINAR_MAIL_CONFIG } from './webinarMailConfig.js'
+import { buildQueue, nextVariant, nextWakeUp, warsawParts } from './webinarMail.js'
+
+const MAIL = /\b(mail\w*|e-?mail\w*|newsletter\w*|kampani\w*|wysylk\w*|campaign\w*)\b/
+const QUEUE = /\b(kolejk\w*|zaplanowan\w*|wysl\w*|wyjdzie|wychodz\w*|pojdzie|idzie|ida|queue\w*|queued|scheduled|schedul\w*|send\w*|sent|go(es)? out|o \d{1,2}|at \d{1,2}|dzis\w*|today|jutro|tomorrow|nastepn\w*|next|webinar\w*)\b/
+// Inbox questions ("unread mails", "maile od klientów") are not about outgoing campaigns.
+const INBOX = /\b(skrzynk\w*|inbox|nieprzeczytan\w*|unread|od klient\w*|from customers|odpowiedz\w* na mail|reply)\b/
+
+export function isMailQueueQuestion(message) {
+  const q = norm(message)
+  return MAIL.test(q) && QUEUE.test(q) && !INBOX.test(q)
+}
+
+const TZ = 'Europe/Warsaw'
+const hm = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+const dayOf = (iso) => new Intl.DateTimeFormat('sv-SE', { timeZone: TZ }).format(new Date(iso))
+function when(iso, today) {
+  const d = dayOf(iso)
+  if (d === today) return `today at ${hm(iso)}`
+  const label = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso))
+  return `${label} at ${hm(iso)}`
+}
+
+/**
+ * deps = { wix: { listRecentCampaigns, getCampaign }, store: { getState, getLog }, loadTemplates(slot) }.
+ * Returns the Stanley answer body ({ answerText, speechText, intent: 'webinar_mail', ... }).
+ */
+export async function answerMailQueue({ deps, now = new Date(), config = WEBINAR_MAIL_CONFIG }) {
+  const today = warsawParts(now).date
+  const lines = []
+  const gaps = []
+
+  // 1. Wix: what is scheduled, what went out today.
+  let scheduled = []
+  let sentToday = []
+  try {
+    const list = await deps.wix.listRecentCampaigns({ limit: 40 })
+    const sched = list.filter((c) => c.distributionStatus === 'SCHEDULED')
+    const details = await Promise.all(sched.map((c) => deps.wix.getCampaign(c.campaignId).catch(() => null)))
+    scheduled = sched
+      .map((c, i) => ({ subject: c.emailSubject, at: details[i]?.dateScheduled ?? null, id: c.campaignId }))
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+    sentToday = list.filter((c) => c.distributionStatus !== 'SCHEDULED' && c.datePublished && dayOf(c.datePublished) === today)
+  } catch (e) {
+    gaps.push(`Wix campaigns (${String(e?.message ?? e).slice(0, 120)})`)
+  }
+
+  if (scheduled.length) {
+    lines.push(scheduled.length === 1 ? 'Yes, sir. One mail is scheduled in Wix:' : `Yes, sir. ${scheduled.length} mails are scheduled in Wix:`)
+    for (const s of scheduled) lines.push(`• ${s.at ? when(s.at, today) : 'time unknown'}: "${s.subject}"`)
+  } else if (!gaps.length) {
+    lines.push('No, sir. Nothing is scheduled in Wix right now.')
+  }
+  if (sentToday.length) {
+    lines.push('', 'Already sent today:')
+    for (const c of sentToday) lines.push(`• ${hm(c.datePublished)}: "${c.emailSubject}"`)
+  }
+
+  // 2. The automat: AUTO / PAUZA and the next template.
+  try {
+    const [state, log] = await Promise.all([deps.store.getState(), deps.store.getLog()])
+    const next = nextWakeUp(now, config)
+    if (next) {
+      let templates = []
+      try { templates = await deps.loadTemplates(next.slot) } catch { /* reported below as an empty queue */ }
+      const q = buildQueue(next.slot, templates, log, config)
+      const sendDay = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }).format(next.at)
+      const label = next.slot === 'tuesday' ? 'language webinar' : 'memory webinar'
+      lines.push('', `Next automatic send (${label}): ${sendDay}, ${config.sendAtLocal}${q.next ? `, "${q.next.subject}"` : ', but the queue is EMPTY'}.`)
+      if (q.next) lines.push(`Link: ${config.slots[next.slot].variants[nextVariant(next.slot, log, config)]}`)
+      if (!state.auto) lines.push('AUTO is OFF, so the automat will send nothing until you switch it on in the Webinar mails tab.')
+      else if (state.pause) lines.push('PAUZA is ON, so the automat will send nothing until you switch it off.')
+    }
+  } catch (e) {
+    gaps.push(`webinar-mail automat (${String(e?.message ?? e).slice(0, 120)})`)
+  }
+
+  if (gaps.length) lines.push('', `NO DATA: ${gaps.join('; ')}.`)
+  const answerText = lines.join('\n').trim()
+  const first = scheduled[0]
+  const speechText = first
+    ? `Yes, sir. ${scheduled.length === 1 ? 'One mail is' : `${scheduled.length} mails are`} scheduled. The first goes out ${first.at ? when(first.at, today) : 'at an unknown time'}.`
+    : gaps.length ? 'I could not read the mail queue, sir. The details are on screen.' : 'No, sir. Nothing is scheduled in Wix right now.'
+  return {
+    answerText, speechText, intent: 'webinar_mail', confidence: 1, language: 'en',
+    dataSourcesUsed: ['wix-email-marketing', 'webinar-mail'], warnings: gaps, llmUsed: false,
+    llm: { active: false, provider: null, used: false, model: null },
+  }
+}

@@ -12,6 +12,11 @@ import { adScopeOf, excludedSpendSentence } from '../shared/adSpend.js'
 import { fetchOrdersInRange } from '../shared/productCatalog.js'
 import { businessDay, businessToday, businessDaysAgo, businessWeekStart } from '../shared/businessDay.js'
 import { isFinanceQuestion } from '../shared/financeIntent.js'
+import { isMailQueueQuestion, answerMailQueue } from '../shared/mailQueueAnswer.js'
+import { createWixClient } from '../shared/webinarMailWix.js'
+import { createBlobStoreForLambda } from '../shared/webinarMailStore.js'
+import { loadTemplates } from '../shared/webinarMailTemplates.js'
+import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
 import { answerFinance } from '../shared/financeStanley.js'
 import { loadKnowledge, knowledgeContext } from '../shared/stanleyKnowledge.js'
 import { callOpenAI as sharedCallOpenAI, callAnthropic as sharedCallAnthropic } from '../shared/stanleyLlm.js'
@@ -2024,6 +2029,21 @@ const handlerImpl = async (event) => {
   // Claude with tools over the Publisher API (/api/zewn) — the Publisher is the single source of truth, Stanley keeps no copy.
   // The browser sends the last few messages (context.history): the gateway itself is stateless, so this is the only
   // memory of the conversation ("To which date, sir?" → "Friday 19:00").
+  // Outgoing mails ("is a mail queued for 12:00?"): Wix campaigns + the webinar-mail automat, no model.
+  if (isMailQueueQuestion(message)) {
+    let wix
+    try { wix = createWixClient({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID }) } catch (e) {
+      const fail = async () => { throw new Error(e.message) }
+      wix = { listRecentCampaigns: fail, getCampaign: fail }
+    }
+    let store
+    try { store = createBlobStoreForLambda(event) } catch (e) {
+      const fail = async () => { throw new Error(String(e?.message ?? e)) }
+      store = { getState: fail, getLog: fail }
+    }
+    return success(await answerMailQueue({ deps: { wix, store, loadTemplates: (slot) => loadTemplates(WEBINAR_MAIL_CONFIG.slots[slot].dir) } }))
+  }
+
   const history = sanitizeHistory(ctx.history)
   const pendingPublisher = typeof ctx.pendingPublisher === 'string' ? ctx.pendingPublisher : null
   const publisherKind = await publisherTurn(message, { pending: pendingPublisher, history })

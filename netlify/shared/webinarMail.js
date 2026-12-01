@@ -215,9 +215,24 @@ export async function findSendsToday({ slot, today, wix, knownIds = [] }, config
   for (const c of candidates) {
     const preview = await wix.previewCampaign(c.campaignId)
     const html = String(preview?.html ?? '')
-    if (markers.some((m) => html.includes(m))) hits.push(c)
+    // Wix wraps every link of a published campaign in a tracking link (/so/<id>/c?w=<sig>.<base64url JSON {u: target}>),
+    // so the target URL is NOT in the preview as text. Without decoding, the 07:00 mail of 2026-12-01 went unseen.
+    const text = `${html}\n${trackedLinkTargets(html).join('\n')}`
+    if (markers.some((m) => text.includes(m))) hits.push(c)
   }
   return hits
+}
+
+/** Target URLs hidden in Wix tracking links (…/so/<id>/c?w=<signature>.<base64url JSON with "u">). */
+export function trackedLinkTargets(html) {
+  const out = []
+  for (const m of String(html).matchAll(/\/so\/[A-Za-z0-9_-]+\/c\?w=[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)/g)) {
+    try {
+      const json = JSON.parse(Buffer.from(m[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'))
+      if (typeof json?.u === 'string') out.push(json.u)
+    } catch { /* not a tracking payload */ }
+  }
+  return out
 }
 
 // ── Production recipients: the e-mail subscribers ───────────────────────────────
