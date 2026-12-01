@@ -538,7 +538,7 @@ function RightPanel({
 
             {chart && <InsightChart spec={chart} />}
 
-            {mailPreview && <MailPreviewCard preview={mailPreview} />}
+            {mailPreview && <MailPreviewCard preview={mailPreview} onReply={onQuery} />}
           </>
         ) : thinking ? (
           /* Working — a pulse, not a sentence. Nothing here reaches TTS. */
