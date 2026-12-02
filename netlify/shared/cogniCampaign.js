@@ -19,6 +19,7 @@ import zlib from 'node:zlib'
 import vm from 'node:vm'
 import { COGNI_CONFIG, effectiveSendAt } from './cogniConfig.js'
 import { unresolvedTags, ensureSenderName } from './webinarMail.js'
+import { hasRelevantFutureTurnus } from './cogniLive.js'
 
 // ── package ─────────────────────────────────────────────────────────────────
 
@@ -71,7 +72,7 @@ export function dueSlots(slots, now = new Date(), config = COGNI_CONFIG) {
 // ── contacts ────────────────────────────────────────────────────────────────
 
 /** Wix contact → the router's adapter schema. Billing / booking are not integrated yet: verified:false (router: UNKNOWN). */
-export function normalizeContact(c, config = COGNI_CONFIG) {
+export function normalizeContact(c, config = COGNI_CONFIG, bookings = null) {
   const pe = c.primaryEmail ?? {}
   const sub = pe.subscriptionStatus
   const del = pe.deliverabilityStatus
@@ -85,8 +86,24 @@ export function normalizeContact(c, config = COGNI_CONFIG) {
     suppressed: !config.includeInactive && del === 'INACTIVE',
     deliverability: del ?? null,
     billing: { verified: false },
-    booking: { verified: false },
+    booking: bookings?.get(String(pe.email ?? '').trim().toLowerCase()) ?? { verified: false },
   }
+}
+
+/**
+ * The live flags for ONE slot: the Cogni phase reads the Cogni price (cogni.center), the WSZTP phase the WSZTP offer
+ * (wceen.com/wsztp) plus whether a turnus is still ahead on the slot's date. The two phases use the same flag name
+ * (priceVerified) for different prices, so they are never merged.
+ */
+export function liveForSlot(slot, reads = {}, config = COGNI_CONFIG) {
+  const base = { ...config.live }
+  if (slot.era_id === 'wsztp') {
+    const day = new Intl.DateTimeFormat('sv-SE', { timeZone: config.timezone }).format(new Date(slot.effective))
+    const o = reads.wsztpOffer ?? {}
+    return { ...base, ...(o.offerVerified ? { offerVerified: true, bonusMonths: o.bonusMonths, bonusExtraCharge: o.bonusExtraCharge, turnusDatesMatch: o.turnusDatesMatch } : {}), ...(o.priceVerified ? { priceVerified: true, totalPrice: o.totalPrice, deposit: o.deposit, balance: o.balance } : {}), hasRelevantFutureTurnus: hasRelevantFutureTurnus(day) }
+  }
+  const p = reads.cogniPricing ?? {}
+  return { ...base, ...(p.priceVerified ? { priceVerified: true, annualPrice: p.annualPrice, monthlyPrice: p.monthlyPrice } : {}) }
 }
 
 /** Every Wix contact (FULL fieldset: labels + primary e-mail statuses), paged. */
@@ -123,7 +140,7 @@ const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 864000
  * → { sendAt, groups: [{ key, campaign_id, logical_id, profile_id, variant, subject, preheader, from_name, html, contactIds }],
  *     routed: { profile: n }, skipped: { reason: n }, eligible }
  */
-export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinarSends = [], config = COGNI_CONFIG }) {
+export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinarSends = [], live = null, bookings = null, config = COGNI_CONFIG }) {
   const tz = config.timezone
   const sendAt = new Date(slot.effective).toISOString()
   const evalAt = new Date(Date.parse(slot.effective) + 1000).toISOString() // the router judges at the send time
@@ -147,7 +164,7 @@ export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinar
   let eligible = 0
 
   for (const raw of contacts) {
-    const c = normalizeContact(raw, config)
+    const c = normalizeContact(raw, config, bookings)
     const route = router.routeContact(c, registry, evalAt)
     if (!route.profile) { skip(route.reason); continue }
     const msg = slot.byProfile[route.profile]
@@ -155,7 +172,7 @@ export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinar
     eligible++
     const history = byIdentity.get(c.canonicalId) ?? []
     const cogniLedger = history.filter((r) => r.stream === config.stream).map((r) => ({ identity: r.identity, logical_id: r.logical_id, campaign_id: r.campaign_id, at: r.at, status: r.status }))
-    const d = router.dispatch(c, { ...msg, send_at: slot.effective }, cogniLedger, evalAt, registry, config.live)
+    const d = router.dispatch(c, { ...msg, send_at: slot.effective }, cogniLedger, evalAt, registry, live ?? config.live)
     if (!d.allowed) { skip(d.reason); continue }
 
     // Filip's combined rules: every marketing mail counts (Cogni ledger + webinar sends to subscribed & valid contacts).

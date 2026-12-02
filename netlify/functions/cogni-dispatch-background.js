@@ -4,7 +4,8 @@
 // Filip's combined rules (Cogni ledger + webinar sends from the webinar-mail log) → one Wix campaign per variant to
 // exactly its contacts, sendAt = the slot time. The slot and every contact|logical_id are reserved in Supabase first.
 
-import { loadCogniPackage, makeRouter, buildSlots, planSlot, fetchAllContacts, ledgerClient, executeSlot } from '../shared/cogniCampaign.js'
+import { loadCogniPackage, makeRouter, buildSlots, planSlot, fetchAllContacts, ledgerClient, executeSlot, liveForSlot } from '../shared/cogniCampaign.js'
+import { readCogniPricing, readWsztpOffer, readWsztpBookings } from '../shared/cogniLive.js'
 import { COGNI_CONFIG } from '../shared/cogniConfig.js'
 import { createWixClient } from '../shared/webinarMailWix.js'
 import { createBlobStore } from '../shared/webinarMailStore.js'
@@ -25,17 +26,23 @@ export default withStanleyAuthV2(async (req) => {
     const ledger = ledgerClient({ url: process.env.SUPABASE_URL, serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY })
     const wix = createWixClient({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID })
     const since = new Date(Date.parse(slot.effective) - 8 * 86400000).toISOString()
-    const [contacts, ledgerRows, webinarLog] = await Promise.all([
+    const [contacts, ledgerRows, webinarLog, cogniPricing, wsztpOffer, bookings] = await Promise.all([
       fetchAllContacts({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID }),
       ledger.rowsSince(since),
       createBlobStore().getLog().catch(() => []),
+      readCogniPricing(),
+      readWsztpOffer(),
+      readWsztpBookings({ url: process.env.SUPABASE_URL, serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY }).catch((e) => { console.error('[cogni-dispatch-background] bookings', e.message); return null }),
     ])
     // Webinar mails (the automat and manual sends) to the e-mail subscribers, within the 7-date window and up to 13 h after.
     const until = Date.parse(slot.effective) + 13 * 3600000
     const webinarSends = webinarLog.filter((e) => isProductionSend(e) && e.sendAt && Date.parse(e.sendAt) >= Date.parse(since) && Date.parse(e.sendAt) <= until).map((e) => ({ at: e.sendAt, audience: 'subscribed_valid' }))
 
-    const plan = planSlot({ pkg, router: makeRouter(pkg), slot, contacts, ledgerRows, webinarSends })
-    console.log('[cogni-dispatch-background] plan', JSON.stringify({ logical_id: logicalId, sendAt: plan.sendAt, groups: plan.groups.map((g) => [g.profile_id, g.variant, g.contactIds.length]), skipped: plan.skipped }))
+    const live = liveForSlot(slot, { cogniPricing, wsztpOffer })
+    // WSZTP phase without the bookings read: confirmed participants cannot be told apart from buyers — hold the slot.
+    if (slot.era_id === 'wsztp' && !bookings) throw new Error('WSZTP bookings unreadable: slot held so no participant is offered a seat again')
+    const plan = planSlot({ pkg, router: makeRouter(pkg), slot, contacts, ledgerRows, webinarSends, live, bookings })
+    console.log('[cogni-dispatch-background] plan', JSON.stringify({ logical_id: logicalId, sendAt: plan.sendAt, live, groups: plan.groups.map((g) => [g.profile_id, g.variant, g.contactIds.length]), skipped: plan.skipped }))
     const out = await executeSlot({ plan, deps: { wix, ledger } })
     console.log('[cogni-dispatch-background] done', JSON.stringify({ logical_id: logicalId, status: out.status, results: out.results?.map((r) => [r.key, r.status, r.wixCampaignId, r.recipients, r.error]) }))
   } catch (e) {

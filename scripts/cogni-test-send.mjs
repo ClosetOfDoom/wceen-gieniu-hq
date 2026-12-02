@@ -4,7 +4,8 @@
 // Nothing is written to marketing_ledger or marketing_slot_runs: production slots and recipient limits stay untouched.
 //   node scripts/cogni-test-send.mjs <logical_id> [profile,profile] [GO]
 import { readFileSync } from 'node:fs'
-import { loadCogniPackage, makeRouter, buildSlots, planSlot } from '../netlify/shared/cogniCampaign.js'
+import { loadCogniPackage, makeRouter, buildSlots, planSlot, liveForSlot } from '../netlify/shared/cogniCampaign.js'
+import { readCogniPricing, readWsztpOffer } from '../netlify/shared/cogniLive.js'
 import { createAndPublish, testAudience, testSendAt } from '../netlify/shared/webinarMail.js'
 import { WEBINAR_MAIL_CONFIG } from '../netlify/shared/webinarMailConfig.js'
 import { createWixClient } from '../netlify/shared/webinarMailWix.js'
@@ -22,7 +23,8 @@ const slot = buildSlots(pkg).find((s) => s.logical_id === logicalId)
 if (!slot) throw new Error(`no slot ${logicalId}`)
 const profiles = (only ?? Object.keys(slot.byProfile)).filter((p) => slot.byProfile[p])
 const contacts = profiles.map((p, i) => ({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, info: { labelKeys: { items: [LABEL[p]] } }, primaryEmail: { email: `test-${p}@example.test`, subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }))
-const plan = planSlot({ pkg, router: makeRouter(pkg), slot, contacts })
+const live = liveForSlot(slot, { cogniPricing: await readCogniPricing(), wsztpOffer: await readWsztpOffer() })
+const plan = planSlot({ pkg, router: makeRouter(pkg), slot, contacts, live })
 const wix = createWixClient({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID })
 const sendAt = testSendAt(new Date()).toISOString()
 const out = []
@@ -34,4 +36,4 @@ for (const g of plan.groups) {
   }
   out.push(row)
 }
-console.log(JSON.stringify({ slot: logicalId, sendAt: go ? sendAt : null, skipped: plan.skipped, tests: out }, null, 1))
+console.log(JSON.stringify({ slot: logicalId, live, sendAt: go ? sendAt : null, skipped: plan.skipped, tests: out }, null, 1))
