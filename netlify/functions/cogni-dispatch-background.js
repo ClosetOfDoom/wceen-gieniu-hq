@@ -9,11 +9,9 @@ import { COGNI_CONFIG } from '../shared/cogniConfig.js'
 import { createWixClient } from '../shared/webinarMailWix.js'
 import { createBlobStore } from '../shared/webinarMailStore.js'
 import { isProductionSend } from '../shared/webinarMailStatus.js'
-import { checkAccess } from '../shared/auth.js'
+import { withStanleyAuthV2 } from '../shared/auth.js'
 
-export default async function handler(req) {
-  const headers = Object.fromEntries(req.headers.entries())
-  if (checkAccess({ headers }) !== 'ok') { console.error('[cogni-dispatch-background] denied'); return }
+export default withStanleyAuthV2(async (req) => {
   if (!COGNI_CONFIG.enabled || process.env.COGNI_PAUSE === '1') return
   let logicalId = null
   try {
@@ -43,4 +41,4 @@ export default async function handler(req) {
   } catch (e) {
     console.error('[cogni-dispatch-background] FAILED', logicalId, String(e?.message ?? e).slice(0, 400))
   }
-}
+})
