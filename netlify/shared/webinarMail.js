@@ -300,9 +300,11 @@ export function evaluateRecipients(resolved, baseline, config = WEBINAR_MAIL_CON
   const max = Number.isFinite(base) && base > 0 ? Math.floor(base * config.recipientsMaxGrowth) : null
   if (!Number.isInteger(count) || count <= 0) return { id: 'ODBIORCY', ok: false, detail: `liczba odbiorców z Wix: ${count ?? '—'} (musi być > 0)` }
   if (count !== total) return { id: 'ODBIORCY', ok: false, detail: `pobrano ${count} ID, a Wix podaje ${total} subskrybentów` }
-  if (max === null) return { id: 'ODBIORCY', ok: false, detail: 'brak zapisanej liczby subskrybentów do porównania' }
-  if (count > max) return { id: 'ODBIORCY', ok: false, detail: `${count} odbiorców to więcej niż ${Math.round(config.recipientsMaxGrowth * 100)}% ostatnio zapisanych ${base} (max ${max})` }
-  return { id: 'ODBIORCY', ok: true, detail: `${count} odbiorców (${resolved.name ?? config.audience.name}), limit ${max} = ${Math.round(config.recipientsMaxGrowth * 100)}% z ${base}` }
+  // Growth is INFORMATION, never a block (Filip 2026-12-02): every recipient already passed the shared filter
+  // (SUBSCRIBED, no bounce / spam complaint, one contact per address), so a real rise of subscribers must not stop a send.
+  if (max === null) return { id: 'ODBIORCY', ok: true, warn: true, detail: `${count} odbiorców (${resolved.name ?? config.audience.name}); brak zapisanej liczby do porównania` }
+  if (count > max) return { id: 'ODBIORCY', ok: true, warn: true, detail: `${count} odbiorców — wzrost ponad ${Math.round(config.recipientsMaxGrowth * 100)}% ostatnio zapisanych ${base}; wysyłka idzie (alarm informacyjny)` }
+  return { id: 'ODBIORCY', ok: true, detail: `${count} odbiorców (${resolved.name ?? config.audience.name}); próg informacyjny ${max} = ${Math.round(config.recipientsMaxGrowth * 100)}% z ${base}` }
 }
 
 /** The last recorded subscriber count: the store's, else the config baseline. */
@@ -552,6 +554,9 @@ export function buildAlerts({ state, lastRun, runToday, queues, now, log = [] },
     const rec = (lastRun.checks ?? []).find((c) => c.id === 'ODBIORCY' && !c.ok)
     if (rec) alerts.push({ severity: 'red', rule: 'MAILE_ODBIORCY', message: `${config.slots[lastRun.slot]?.label ?? lastRun.slot}, ${lastRun.date}: brak wysyłki — ${rec.detail}`, runAt: lastRun.at })
   }
+  // Informational: a big rise in recipients (the send went out). Amber, never a block.
+  const grew = lastRun && !lastRun.dryRun ? (lastRun.checks ?? []).find((c) => c.id === 'ODBIORCY' && c.ok && c.warn) : null
+  if (grew) alerts.push({ severity: 'amber', rule: 'MAILE_ODBIORCY_WZROST', message: `${config.slots[lastRun.slot]?.label ?? lastRun.slot}, ${lastRun.date}: ${grew.detail}`, runAt: lastRun.at })
   const p = warsawParts(now)
   const slotToday = slotForWeekday(p.weekday, config)
   const late = p.hour > config.wakeHour || (p.hour === config.wakeHour && p.minute >= 45)

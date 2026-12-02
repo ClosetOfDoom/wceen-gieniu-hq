@@ -79,6 +79,10 @@ export function statusText(s) {
     L.push('', `${sl.logical_id} (${sl.sendAt}) — run ${sl.run}; ledger ${sl.ledger.uniqueContacts} contacts, duplicates ${sl.ledger.duplicates}, ${JSON.stringify(sl.ledger.byStatus)}`)
     for (const c of sl.campaigns) L.push(`  ${c.key}: ${c.wixCampaignId ?? '—'} · published ${c.published ?? 'NO DATA'} · ${c.distribution} · sent ${c.sent ?? 'NO DATA'} · delivered ${c.delivered ?? 'NO DATA'}${c.error ? ` · error: ${c.error}` : ''}`)
   }
+  if (Array.isArray(s.verification) && s.verification.length) {
+    L.push('', 'Send checks (send-verify, every 10 min):')
+    for (const c of s.verification.slice(0, 8)) L.push(`  ${c.label} (${c.sendAt}): ${c.state}${c.final ? '' : ' — still checking'} · delivered ${c.numbers?.delivered ?? 'NO DATA'} of ${c.expected ?? 'NO DATA'} · bounced ${c.numbers?.bounced ?? 'NO DATA'}${(c.alarms ?? []).length ? ` · ALARM ${c.alarms.map((x) => x.code).join(', ')}` : ''}`)
+  }
   const r = s.results
   const v = (x, unit = '') => (x.noData ? `NO DATA (${x.noData})` : `${x.value}${unit}`)
   L.push('', 'Results:', `• paid Cogni subscriptions: ${v(r.paidCogniSubscriptions)}`, `• WSZTP 2027 bookings: ${v(r.wsztpBookings2027)}${r.wsztpBookings2027.noData ? '' : ` (deposits ${r.wsztpBookings2027.deposits}, full payments ${r.wsztpBookings2027.fullPayments})`}`, `• payments received (WSZTP 2027): ${v(r.paymentsReceived, ' PLN')}`, `• bonus-year activations: ${v(r.bonusYearActivations)}`)

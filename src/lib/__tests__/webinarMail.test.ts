@@ -1091,14 +1091,14 @@ describe('BEZPIECZNIK ODBIORCY', () => {
     expect(evaluateRecipients(R(1), 5854).ok).toBe(true)
   })
 
-  it('fails on 0, above 110%, a list that differs from the Wix total, a Wix error, no baseline', () => {
+  it('fails on 0, a list that differs from the Wix total, a Wix error; above 110% or no baseline is only a warning (Filip 2026-12-02)', () => {
     expect(evaluateRecipients(R(0), 5854).ok).toBe(false)
-    expect(evaluateRecipients(R(6440), 5854)).toMatchObject({ ok: false })
-    expect(evaluateRecipients(R(6952), 5854).detail).toMatch(/110%/) // contacts-all on 24.11 (6952) would have been stopped
+    expect(evaluateRecipients(R(6440), 5854)).toMatchObject({ ok: true, warn: true })
+    expect(evaluateRecipients(R(6952), 5854).detail).toMatch(/110%/)
     expect(evaluateRecipients(R(5000, 5854), 5854).ok).toBe(false)
     expect(evaluateRecipients({ error: 'HTTP 403' }, 5854).ok).toBe(false)
     expect(evaluateRecipients(null, 5854).ok).toBe(false)
-    expect(evaluateRecipients(R(10), null).ok).toBe(false)
+    expect(evaluateRecipients(R(10), null)).toMatchObject({ ok: true, warn: true })
   })
 
   it('baseline: the store value, else the config (5585 subscribed on 2026-12-02); a store entry older than the config does not count', async () => {
@@ -1118,11 +1118,14 @@ describe('BEZPIECZNIK ODBIORCY', () => {
     expect(h.alarmy).toEqual(expect.arrayContaining(['MAILE_AWARIA', 'MAILE_ODBIORCY']))
   })
 
-  it('too many recipients (over 110% of the stored count) → no publish', async () => {
+  it('more recipients than 110% of the stored count → the send goes out, amber MAILE_ODBIORCY_WZROST (information only)', async () => {
     const s = setup()
     await s.store.setRecipients!({ count: 2, at: '2026-12-03T06:00:00Z' }) // 3 > floor(2 × 1.1) = 2
     const r = await run(s, CET_TUE_0600)
-    expect(r.status).toBe('failed'); expect(s.calls.publish).not.toHaveBeenCalled()
+    expect(r.status).toBe('scheduled'); expect(s.calls.publish).toHaveBeenCalled()
+    const h = await healthSummary({ deps: s.deps, build: 'x', now: new Date('2026-12-01T07:00:00Z') })
+    expect(h.alarmy).toContain('MAILE_ODBIORCY_WZROST')
+    expect(h.alarmy).not.toContain('MAILE_ODBIORCY')
   })
 
   it('a Wix error while listing subscribers → no publish (fails closed), no e-mail in the record', async () => {

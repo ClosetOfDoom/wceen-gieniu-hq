@@ -7,6 +7,8 @@ import { loadCogniPackage } from '../shared/cogniCampaign.js'
 import { readCogniPricing, readWsztpOffer, readWsztpBookings } from '../shared/cogniLive.js'
 import { cogniStatus, statusDb, statusText } from '../shared/cogniStatus.js'
 import { createWixClient } from '../shared/webinarMailWix.js'
+import { createKvStore } from '../shared/webinarMailStore.js'
+import { listChecks } from '../shared/sendVerify.js'
 
 export default withStanleyAuthV2(async (req) => {
   try {
@@ -19,6 +21,9 @@ export default withStanleyAuthV2(async (req) => {
       pkg, wix: createWixClient({ apiKey: env.WIX_API_KEY, siteId: env.WIX_SITE_ID }),
       db: statusDb({ url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY }), reads: { cogniPricing, wsztpOffer, bookings },
     })
+    // The durable send checks (send-verify, every 10 min): newest sends first.
+    const blobs = createKvStore('send-verify')
+    s.verification = await listChecks({ get: (k) => blobs.getJSON(k), list: (p) => blobs.list(p) }, 20).catch((e) => ({ error: String(e?.message ?? e).slice(0, 160) }))
     const text = new URL(req.url).searchParams.get('format') === 'text'
     return new Response(JSON.stringify(text ? { text: statusText(s) } : s), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
   } catch (e) {

@@ -33,9 +33,12 @@ export function marketingEligibility(contact, policy = MARKETING_POLICY) {
   if (!contact?.id) return { ok: false, reason: 'NO_CONTACT_ID' }
   if (!email || !email.includes('@')) return { ok: false, reason: 'NO_EMAIL' }
   if (pe.subscriptionStatus !== 'SUBSCRIBED') return { ok: false, reason: `SUBSCRIPTION_${pe.subscriptionStatus ?? 'NO_DATA'}` }
-  const del = pe.deliverabilityStatus ?? 'NOT_SET'
+  // NOT_SET is accepted ONLY as an explicit deliverability value next to subscriptionStatus SUBSCRIBED (checked above);
+  // a missing deliverability field is "no data" → skipped. NOT_SET as the SUBSCRIPTION status is always out (above).
+  const del = pe.deliverabilityStatus
+  if (del === undefined || del === null || del === '') return { ok: false, reason: 'DELIVERABILITY_NO_DATA' }
   // A bounce or a spam complaint is out under every policy.
-  if (BLOCKED.has(del) || !policy.deliverability.includes(del)) return { ok: false, reason: `DELIVERABILITY_${pe.deliverabilityStatus ?? 'NO_DATA'}` }
+  if (BLOCKED.has(del) || !policy.deliverability.includes(del)) return { ok: false, reason: `DELIVERABILITY_${del}` }
   // The primary e-mail in the contact's own e-mail list must be the same address (otherwise the data contradict).
   const items = contact.info?.emails?.items
   if (Array.isArray(items) && items.length) {
