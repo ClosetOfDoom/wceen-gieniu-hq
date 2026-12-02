@@ -126,3 +126,14 @@ describe('the Wix client strips internal comments on every path (events, webinar
     expect(fetchImpl).not.toHaveBeenCalled()
   })
 })
+
+describe('one mail per address', () => {
+  it('two qualifying contacts with the same address → one recipient, the one with more labels', () => {
+    const a = c('SUBSCRIBED', 'VALID')
+    const b = c('SUBSCRIBED', 'VALID', { info: { labelKeys: { items: ['custom.pp-hot', 'custom.cogni-pro-roczny-4EFEB'] } } })
+    b.primaryEmail.email = a.primaryEmail.email.toUpperCase()
+    const r = screenContacts([a, b])
+    expect(r.eligible.map((x) => x.id)).toEqual([b.id])
+    expect(r.skipped).toEqual({ DUPLICATE_ADDRESS: 1 })
+  })
+})

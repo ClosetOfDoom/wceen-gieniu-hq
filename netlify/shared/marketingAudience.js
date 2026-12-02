@@ -62,6 +62,15 @@ export function screenContacts(contacts, policy = STRICT_POLICY) {
   for (const list of byEmail.values()) {
     if (list.length > 1 && list.some((c) => !verdict.get(c).ok)) for (const c of list) if (verdict.get(c).ok) verdict.set(c, { ok: false, reason: 'CONFLICTING_DUPLICATE_ADDRESS' })
   }
+  // One mail per ADDRESS: when several qualifying contacts share an address (2026-12-02: 18 such addresses), only one
+  // gets it — the one with the most labels (it carries the profile: Pro, account…), then the smallest id.
+  for (const list of byEmail.values()) {
+    const ok = list.filter((c) => verdict.get(c).ok)
+    if (ok.length < 2) continue
+    const labels = (c) => (c.info?.labelKeys?.items ?? []).length
+    const keep = [...ok].sort((a, b) => labels(b) - labels(a) || String(a.id).localeCompare(String(b.id)))[0]
+    for (const c of ok) if (c !== keep) verdict.set(c, { ok: false, reason: 'DUPLICATE_ADDRESS' })
+  }
   const eligible = []
   const skipped = {}
   const seen = new Set()
