@@ -86,7 +86,7 @@ export async function gatherBriefData({ now, deps }) {
   const monthStart = `${today.slice(0, 8)}01`
   const mtdDays = yesterday.slice(0, 7) === today.slice(0, 7) ? Number(yesterday.slice(8)) : 0
 
-  const [salesY, salesMtd, sales7, ads, mail, inbox, tasks, ticks] = await Promise.all([
+  const [salesY, salesMtd, sales7, ads, mail, inbox, tasks, ticks, cogni] = await Promise.all([
     safe(() => deps.sales(yesterday, yesterday)),
     mtdDays > 0 ? safe(() => deps.sales(monthStart, yesterday)) : Promise.resolve({ ok: true, value: null }),
     safe(() => deps.sales(from7, yesterday)),
@@ -95,12 +95,13 @@ export async function gatherBriefData({ now, deps }) {
     deps.inbox ? safe(() => deps.inbox(now)) : Promise.resolve({ ok: true, value: null }),
     safe(() => listTasks(deps.kv)),
     safe(() => getDayTicks(deps.kv, today)),
+    deps.cogni ? safe(() => deps.cogni(now)) : Promise.resolve({ ok: true, value: null }),
   ])
   const k = deps.knowledge
   const plan = k ? dayPlan({ date: today, rhythm: k.rhythm, tasks: tasks.ok ? tasks.value : [], ticks: ticks.ok ? ticks.value : [] }) : null
   return {
     today, yesterday, from7, from3, monthStart, mtdDays, daysInMonth: daysInMonth(today),
-    salesY, salesMtd, sales7, ads, mail, inbox, tasksError: tasks.ok ? null : tasks.error, plan,
+    salesY, salesMtd, sales7, ads, mail, inbox, cogni, tasksError: tasks.ok ? null : tasks.error, plan,
     questions: k ? questionsForDay(allMissingQuestions(k), today, BRIEF_CONFIG.questionsPerDay) : [],
     knowledgeMissing: !k,
   }
@@ -256,6 +257,9 @@ export function renderBrief(d) {
   for (const g of new Set(gaps)) s6.push(g) // the same gap from two sections is listed once
   if (!alerts.length && !gaps.length) s6.push('No active alarms and no data gaps in the brief.')
   for (const q of d.questions) s6.push(`Question for Filip: ${q}`)
+  // Cogni campaign readiness: a future slot that cannot go out is an alarm today, not on its date.
+  if (d.cogni && !d.cogni.ok) alerts.push(`Cogni: readiness check failed (${d.cogni.error})`)
+  else if (d.cogni?.value && !d.cogni.value.ok) for (const i of d.cogni.value.issues) alerts.push(`Cogni: ${i}`)
   sections.push({ id: 'uwaga', title: '6. NEEDS ATTENTION', lines: s6 })
 
   const text = sections.map((s) => [s.title, ...s.lines.map((l) => `- ${l}`)].join('\n')).join('\n\n')

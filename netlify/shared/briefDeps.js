@@ -31,6 +31,12 @@ export async function realBriefDeps(env = process.env) {
         : noSupabase,
       mail: { store: createBlobStore(), wix, loadTemplates: (slot) => loadTemplates(WEBINAR_MAIL_CONFIG.slots[slot].dir) },
       kv: createKvStore(),
+      // Cogni campaign: are the future slots able to go out (offer, bookings, turnus)?
+      cogni: async (now) => {
+        const [{ loadCogniPackage }, live, { cogniReadiness }] = await Promise.all([import('./cogniCampaign.js'), import('./cogniLive.js'), import('./cogniReadiness.js')])
+        const [pkg, cogniPricing, wsztpOffer, bookings] = await Promise.all([loadCogniPackage(), live.readCogniPricing(), live.readWsztpOffer(), supabaseUrl && serviceKey ? live.readWsztpBookings({ url: supabaseUrl, serviceKey }).catch(() => null) : null])
+        return cogniReadiness({ pkg, now, cogniPricing, wsztpOffer, bookings })
+      },
       // Inbox numbers for the brief (counts only). Not connected: the section says so.
       inbox: async () => {
         const st = await mailbox.session.status()

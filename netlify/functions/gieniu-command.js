@@ -2049,6 +2049,15 @@ const handlerImpl = async (event) => {
     return json
   }
   const automat = () => mailAdmin()
+
+  // Cogni campaign status / results ("jak idzie kampania Cogni?", "raport cogni"): from cogni-status, no model.
+  if (/\bcogni\w*/i.test(message) && /(status|raport|wynik|kampani|gotow|jak idzie|report|result|ready|campaign)/i.test(message)) {
+    const base = process.env.URL || process.env.DEPLOY_PRIME_URL
+    const res = await fetch(`${base}/.netlify/functions/cogni-status?format=text`, { headers: { [TOKEN_HEADER]: process.env.STANLEY_ACCESS_TOKEN ?? '' } }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: e.message }) }))
+    const j = await res.json().catch(() => ({}))
+    const text = res.ok && j.text ? j.text : `NO DATA: cogni-status ${res.status} (${j.error ?? 'no answer'}), sir.`
+    return success({ answerText: text, speechText: text.split('\n')[0], intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: ['cogni-status'], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } })
+  }
   const earlyHistory = sanitizeHistory(ctx.history)
 
   // Send a webinar mail on command ("wyślij maila…"): a preview with the text and subject options, then the send after an explicit yes.
