@@ -1,6 +1,8 @@
 // marketingAudience.js — the ONE recipient filter of every production marketing mail (Cogni, webinars, Stanley's manual
 // sends, retries, queues). Filip 2026-12-02: a concrete address qualifies only with a current, unambiguous
 // subscriptionStatus SUBSCRIBED and no deliverability block. No data, UNKNOWN or conflicting data → skipped.
+// Policy per stream: STRICT_POLICY (VALID only) by default — webinar automat, Stanley; Cogni passes its own policy
+// (cogniConfig.audience: VALID, INACTIVE, NOT_SET — Filip's correction of 2026-12-02). BOUNCED / SPAM_COMPLAINT never pass.
 // A label, a purchase or the contact merely existing never replaces the subscription status; consents are never changed
 // here to make a contact pass.
 //
@@ -17,14 +19,20 @@
 
 import { WEBINAR_MAIL_CONFIG } from './webinarMailConfig.js'
 
+/** Deliverability allowed by default (webinar automat, Stanley): VALID only. Cogni passes its own policy (cogniConfig.audience). */
+export const STRICT_POLICY = Object.freeze({ deliverability: Object.freeze(['VALID']) })
+const BLOCKED = new Set(['BOUNCED', 'SPAM_COMPLAINT'])
+
 /** Why a contact does / does not qualify. → { ok: true } | { ok: false, reason } */
-export function marketingEligibility(contact) {
+export function marketingEligibility(contact, policy = STRICT_POLICY) {
   const pe = contact?.primaryEmail ?? {}
   const email = String(pe.email ?? '').trim()
   if (!contact?.id) return { ok: false, reason: 'NO_CONTACT_ID' }
   if (!email || !email.includes('@')) return { ok: false, reason: 'NO_EMAIL' }
   if (pe.subscriptionStatus !== 'SUBSCRIBED') return { ok: false, reason: `SUBSCRIPTION_${pe.subscriptionStatus ?? 'NO_DATA'}` }
-  if (pe.deliverabilityStatus !== 'VALID') return { ok: false, reason: `DELIVERABILITY_${pe.deliverabilityStatus ?? 'NO_DATA'}` }
+  const del = pe.deliverabilityStatus ?? 'NOT_SET'
+  // A bounce or a spam complaint is out under every policy.
+  if (BLOCKED.has(del) || !policy.deliverability.includes(del)) return { ok: false, reason: `DELIVERABILITY_${pe.deliverabilityStatus ?? 'NO_DATA'}` }
   // The primary e-mail in the contact's own e-mail list must be the same address (otherwise the data contradict).
   const items = contact.info?.emails?.items
   if (Array.isArray(items) && items.length) {
@@ -42,11 +50,11 @@ const SENDABLE = new WeakSet() // audiences built by audienceFrom / testAudience
  * = conflicting data → every copy is skipped). → { eligible: contact[], skipped: { reason: n }, proof }
  * `proof` is opaque: audienceFrom(proof, ids) accepts only ids that passed here.
  */
-export function screenContacts(contacts) {
+export function screenContacts(contacts, policy = STRICT_POLICY) {
   const verdict = new Map()
   const byEmail = new Map()
   for (const c of contacts ?? []) {
-    const v = marketingEligibility(c)
+    const v = marketingEligibility(c, policy)
     verdict.set(c, v)
     const e = String(c?.primaryEmail?.email ?? '').trim().toLowerCase()
     if (e) byEmail.set(e, [...(byEmail.get(e) ?? []), c])

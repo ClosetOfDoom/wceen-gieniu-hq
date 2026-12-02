@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { syncWixHistory, KNOWN_WEBINAR_CAMPAIGNS } from '../netlify/shared/marketingHistory.js'
 import { loadCogniPackage, makeRouter, buildSlots, planSlot } from '../netlify/shared/cogniCampaign.js'
+import { COGNI_CONFIG } from '../netlify/shared/cogniConfig.js'
 
 const NOW = new Date('2026-12-03T17:00:00Z')
 const fakeLedger = () => {
@@ -34,13 +35,15 @@ describe('syncWixHistory', () => {
 describe('the Cogni limits read the shared history', () => {
   let n = 0
   const contact = () => ({ id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, info: { labelKeys: { items: ['custom.pp-hot'] } }, primaryEmail: { email: `h${n}@example.test`, subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } })
-  it('a webinar row in the ledger counts (12 h gap); a wix_other row does not', async () => {
+  it('with limits enforced: a webinar row counts (12 h gap), a wix_other row does not; by default nothing blocks', async () => {
+    const E = { ...COGNI_CONFIG, limits: { ...COGNI_CONFIG.limits, enforce: true } }
     const pkg = await loadCogniPackage()
     const slot = buildSlots(pkg).find((s) => s.logical_id === 'C90_20261203_kickoff')!
     const router = makeRouter(pkg)
     const c = contact()
     const row = (stream: string) => ({ identity: c.id, logical_id: 'WIX_x', campaign_id: 'x', stream, at: '2026-12-03T10:00:00Z', status: 'accepted' })
-    expect(planSlot({ pkg, router, slot, contacts: [c], ledgerRows: [row('webinar')] }).skipped).toMatchObject({ MIN_12_HOURS: 1 })
-    expect(planSlot({ pkg, router, slot, contacts: [c], ledgerRows: [row('wix_other')] }).groups).toHaveLength(1)
+    expect(planSlot({ pkg, router, slot, contacts: [c], ledgerRows: [row('webinar')], config: E }).skipped).toMatchObject({ MIN_12_HOURS: 1 })
+    expect(planSlot({ pkg, router, slot, contacts: [c], ledgerRows: [row('webinar')] }).groups).toHaveLength(1)
+    expect(planSlot({ pkg, router, slot, contacts: [c], ledgerRows: [row('wix_other')], config: E }).groups).toHaveLength(1)
   })
 })

@@ -86,7 +86,7 @@ export function normalizeContact(c, config = COGNI_CONFIG, bookings = null) {
     labels: c.info?.labelKeys?.items ?? [],
     hardBounced: del === 'BOUNCED',
     spamComplaint: del === 'SPAM_COMPLAINT',
-    suppressed: del !== 'VALID', // the shared filter (marketingAudience.js) has already left these out
+    suppressed: del === 'BOUNCED' || del === 'SPAM_COMPLAINT', // the shared filter has already left these out
     deliverability: del ?? null,
     billing: { verified: false },
     booking: bookings?.get(String(pe.email ?? '').trim().toLowerCase()) ?? { verified: false },
@@ -178,7 +178,7 @@ export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinar
 
   // The shared recipient filter first (Filip 2026-12-02): SUBSCRIBED + VALID, conflicting duplicates out. Labels,
   // purchases or the router never let a contact past it.
-  const screen = screenContacts(contacts)
+  const screen = screenContacts(contacts, config.audience)
   for (const [reason, n] of Object.entries(screen.skipped)) skipped[reason] = (skipped[reason] ?? 0) + n
 
   for (const raw of screen.eligible) {
@@ -196,12 +196,13 @@ export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinar
     // Filip's combined rules: every marketing mail counts (Cogni ledger + webinar sends to subscribed & valid contacts).
     const webinar = c.emailMarketingStatus === 'SUBSCRIBED' && c.deliverability === 'VALID' ? webinarSends : []
     const all = [...history.map((r) => r.at), ...webinar.map((w) => w.at)]
-    if (all.some((at) => Math.abs(Date.parse(at) - Date.parse(sendAt)) < L.minGapHours * 3600000)) { skip('MIN_12_HOURS'); continue }
+    // Frequency limits only when enforced (OFF since Filip's correction of 2026-12-02; cogniConfig.limits.enforce).
+    if (L.enforce && all.some((at) => Math.abs(Date.parse(at) - Date.parse(sendAt)) < L.minGapHours * 3600000)) { skip('MIN_12_HOURS'); continue }
     const inWindow = (at) => { const d0 = localDate(at, tz); return d0 >= windowStart && d0 <= day }
     const cogniCount = history.filter((r) => r.stream === config.stream && inWindow(r.at)).length
     const otherCount = history.filter((r) => r.stream !== config.stream && inWindow(r.at)).length + webinar.filter((w) => inWindow(w.at)).length
-    if (cogniCount + 1 > L.maxCogniPerSevenLocalDates) { skip('FOUR_COGNI_IN_SEVEN_LOCAL_DATES'); continue }
-    if (cogniCount + otherCount + 1 > L.maxPerSevenLocalDates) { skip('SIX_IN_SEVEN_LOCAL_DATES'); continue }
+    if (L.enforce && cogniCount + 1 > L.maxCogniPerSevenLocalDates) { skip('FOUR_COGNI_IN_SEVEN_LOCAL_DATES'); continue }
+    if (L.enforce && cogniCount + otherCount + 1 > L.maxPerSevenLocalDates) { skip('SIX_IN_SEVEN_LOCAL_DATES'); continue }
 
     routed[route.profile] = (routed[route.profile] ?? 0) + 1
     const key = `${msg.campaign_id}|${d.variant}`

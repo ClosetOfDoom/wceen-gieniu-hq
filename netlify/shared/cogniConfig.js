@@ -22,7 +22,12 @@ export const COGNI_CONFIG = Object.freeze({
     Mon: Object.freeze({ from: '19:15', to: '19:00' }),
     Wed: Object.freeze({ from: '19:15', to: '19:00' }),
   }),
+  /**
+   * Frequency limits: OFF (Filip 2026-12-02, correction): the agreed schedule, Wix's own limits, the sender lock and the
+   * dedup (one logical message per contact) are what holds a send. The values stay for a later decision only.
+   */
   limits: Object.freeze({
+    enforce: false,
     minGapHours: 12,
     maxPerSevenLocalDates: 6,
     maxCogniPerSevenLocalDates: 4,
@@ -30,7 +35,12 @@ export const COGNI_CONFIG = Object.freeze({
   }),
   /** Publish window before the effective send time (Wix needs sendAt ≥ 30 min ahead). */
   publishWindowMinutes: Object.freeze({ earliest: 60, latest: 32 }),
-  // Audience: the shared filter in marketingAudience.js (SUBSCRIBED + VALID only; Filip 2026-12-02). No switch here.
+  /**
+   * Audience (Filip 2026-12-02, correction): every SUBSCRIBED contact whose address has no delivery block. INACTIVE
+   * (Wix: no opens in the last 5 campaigns) and NOT_SET (never mailed) stay in; BOUNCED and SPAM_COMPLAINT are out;
+   * unsubscribed / no confirmed subscription are out (marketingAudience.js). Statuses are never changed.
+   */
+  audience: Object.freeze({ deliverability: Object.freeze(['VALID', 'INACTIVE', 'NOT_SET']) }),
   /** Live offer checks. Nothing is set true without a fresh read; unset → the router picks the complete fallback. */
   live: Object.freeze({}),
 })

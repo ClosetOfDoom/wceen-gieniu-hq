@@ -69,14 +69,14 @@ describe('only a filtered list can be published', () => {
     expect(assertSendable(r.audience)).toBe(true)
     await expect(resolveProductionAudience({ listEmailSubscriberIds: async () => ({ ids: [...good.map((x) => x.id), c('NOT_SET', 'VALID').id], total: 3, proof }) } as never)).rejects.toThrow(/FILTR ODBIORCÓW/)
   })
-  it('Cogni: NOT_SET and INACTIVE never reach a campaign, and the published list passes the Wix client guard', async () => {
+  it('Cogni (its policy): subscribed INACTIVE / never-mailed are in; no consent, bounce, spam out; the list passes the Wix guard', async () => {
     const pkg = await loadCogniPackage()
     const router = makeRouter(pkg)
     const slot = buildSlots(pkg).find((s) => s.logical_id === 'C90_20261203_kickoff')!
-    const contacts = [c('SUBSCRIBED', 'VALID'), c('NOT_SET', 'VALID'), c('SUBSCRIBED', 'INACTIVE'), c('SUBSCRIBED', 'NOT_SET')]
+    const contacts = [c('SUBSCRIBED', 'VALID'), c('NOT_SET', 'VALID'), c('SUBSCRIBED', 'INACTIVE'), c('SUBSCRIBED', 'NOT_SET'), c('SUBSCRIBED', 'BOUNCED'), c('SUBSCRIBED', 'SPAM_COMPLAINT'), c('UNSUBSCRIBED', 'VALID')]
     const plan = planSlot({ pkg, router, slot, contacts })
-    expect(plan.groups.flatMap((g: { contactIds: string[] }) => g.contactIds)).toEqual([contacts[0].id])
-    expect(plan.skipped).toMatchObject({ SUBSCRIPTION_NOT_SET: 1, DELIVERABILITY_INACTIVE: 1, DELIVERABILITY_NOT_SET: 1 })
+    expect(plan.groups.flatMap((g: { contactIds: string[] }) => g.contactIds).sort()).toEqual([contacts[0].id, contacts[2].id, contacts[3].id].sort())
+    expect(plan.skipped).toMatchObject({ SUBSCRIPTION_NOT_SET: 1, DELIVERABILITY_BOUNCED: 1, DELIVERABILITY_SPAM_COMPLAINT: 1, SUBSCRIPTION_UNSUBSCRIBED: 1 })
     const published: unknown[] = []
     const wix = {
       getSenderName: async () => 'Cogniś z Cogni', getSenderDetails: async () => ({ fromName: 'Cogniś z Cogni' }), setSenderName: async () => {}, listRecentCampaigns: async () => [],

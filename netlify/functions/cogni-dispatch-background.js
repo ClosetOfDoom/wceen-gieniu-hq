@@ -42,12 +42,14 @@ export default withStanleyAuthV2(async (req) => {
     if (account.status !== 'ACTIVE') throw new Error(`Wix Email Marketing account ${account.status}: slot ${logicalId} not claimed, retried by the next tick while in the window`)
     const since = new Date(Date.parse(slot.effective) - 8 * 86400000).toISOString()
     // One history (marketing_ledger): webinar sends (automat + Stanley) and hand-sent Wix campaigns are recorded per
-    // contact from what Wix actually sent, BEFORE the plan reads the ledger. A failed sync holds the slot (not claimed,
-    // retried by the next tick) — the limits are never judged on an incomplete history.
+    // contact from what Wix actually sent, before the plan reads the ledger (shown in the status; the frequency limits that
+    // used it are OFF since 2026-12-02, so a failed sync no longer holds the slot).
     const webinarLog = await createBlobStore().getLog()
     const webinarCampaignIds = webinarLog.filter((e) => isProductionSend(e) && e.campaignId).map((e) => e.campaignId)
-    const history = await syncWixHistory({ wix, ledger, since, webinarCampaignIds, testContactId: WEBINAR_MAIL_CONFIG.testContactId })
-    console.log('[cogni-dispatch-background] history', JSON.stringify({ recorded: history.recorded.map((r) => [r.id, r.stream, r.rows]), skipped: history.skipped.length }))
+    // The history no longer gates a slot (frequency limits OFF, 2026-12-02 correction): a failed sync is logged, not fatal.
+    await syncWixHistory({ wix, ledger, since, webinarCampaignIds, testContactId: WEBINAR_MAIL_CONFIG.testContactId })
+      .then((h) => console.log('[cogni-dispatch-background] history', JSON.stringify({ recorded: h.recorded.map((r) => [r.id, r.stream, r.rows]), skipped: h.skipped.length })))
+      .catch((e) => console.error('[cogni-dispatch-background] history sync failed (not blocking)', String(e?.message ?? e).slice(0, 300)))
     const [contacts, ledgerRows, cogniPricing, wsztpOffer, bookings] = await Promise.all([
       fetchAllContacts({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID }),
       ledger.rowsSince(since),
