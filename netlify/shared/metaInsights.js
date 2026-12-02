@@ -114,6 +114,9 @@ export function mapInsightRow(r, syncedAt = new Date().toISOString()) {
     cost_per_initiate_checkout: costPerAction(r.cost_per_action_type, COST_ACTION.INITIATE_CHECKOUT),
     cost_per_purchase: costPerAction(r.cost_per_action_type, COST_ACTION.PURCHASE),
     meta_synced_at: syncedAt,
+    // The Meta answer for this ad-day as received (metaCoverage reads whether Meta was pulled for a day from it;
+    // after Make was switched off on 2026-12-01 nothing else writes it).
+    raw_payload: r,
   }
 }
 

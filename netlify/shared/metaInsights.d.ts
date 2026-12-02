@@ -11,7 +11,7 @@ export interface MetaAdsDailyRow {
   spend: number; impressions: number; clicks: number; cpm: number | null; reach: number | null; frequency: number | null
   link_clicks: number; link_ctr: number | null; cost_per_link_click: number | null
   landing_page_views: number; add_to_cart: number; initiate_checkout: number; meta_purchases: number; meta_purchase_value: number
-  cost_per_initiate_checkout: number | null; cost_per_purchase: number | null; meta_synced_at: string
+  cost_per_initiate_checkout: number | null; cost_per_purchase: number | null; meta_synced_at: string; raw_payload: MetaInsightRow
 }
 export interface RangeReach { reach: number | null; frequency: number | null; impressions: number | null }
 type FetchLike = (url: string, init?: unknown) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>

@@ -61,6 +61,10 @@ export interface ReportInput {
   profit: ProfitData | null
   /** CPA and ROAS exactly as the cards show them (blended, WSZTP excluded). */
   cpa: number | null
+  /** CPA PP = spend of the PP campaigns ÷ PP orders (src/lib/ppCpa.ts); the CPA thresholds judge this one. */
+  cpaPp?: number | null
+  /** Spend of the PP campaigns in the range. */
+  ppSpend?: number | null
   roas: number | null
 
   /** Per-ad Meta rows for the range, as loaded for the campaign inspector. */
@@ -147,7 +151,7 @@ const rules = (i: ReportInput): string => `## ZASADY DANYCH (czytaj przed analiz
 const TARGETS = `## PROGI I CELE
 - PP (Pakiet Pamięciowy): ≥18 zam./dzień zielony, 14–17 żółty, <14 czerwony
 - Cel przychodu: 100 000 zł/mies. (cel strategiczny, prorata do długości zakresu; cel, nie alarm)
-- CPA PP: <40 target, >50 alarm, >60 nie skalować
+- CPA PP: <40 target, >50 alarm, >60 nie skalować (CPA PP = wydatek kampanii PP ÷ zamówienia PP, wiersz w PODSUMOWANIU; nie blended)
 - CPA językowe: 20–25 target
 - ROAS: ≥2,0x zdrowy
 - Budżet: max +15–20% naraz, jedna zmiana na tydzień`
@@ -209,6 +213,7 @@ function summarySection(i: ReportInput): string {
     // against a number that does not exist.
     ['est. profit' + profitBasis, money(profit),    'BRAK DANYCH: profit-data dla poprzedniego zakresu'],
     ['real CPA (blended)',  money(i.cpa),     delta(i.cpa, prev?.real_cpa, n => money(n))],
+    ['CPA PP (wydatek PP ÷ zam. PP)', `${money(i.cpaPp)}${i.ppSpend != null && i.goals.ppOrders != null ? ` (${money(i.ppSpend)} ÷ ${int(i.goals.ppOrders)} zam. PP)` : ''}`, 'progi CPA odnoszą się do tej wartości'],
     ['real ROAS (blended)', roasFmt(i.roas),  delta(i.roas, prev?.real_roas, n => fmtRoas(n))],
     ['AOV',         money(aov),       delta(aov, prevAov, n => money(n))],
   ]

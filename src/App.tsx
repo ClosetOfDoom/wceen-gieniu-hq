@@ -25,6 +25,7 @@ import { MetaWorldPanel } from './components/MetaWorldPanel'
 import { GoalBar } from './components/GoalBar'
 import { TodayPanel } from './components/TodayPanel'
 import { MailPreviewCard, type MailPreview } from './components/MailPreviewCard'
+import { cpaPpOf } from './lib/ppCpa'
 import { PushButton } from './components/PushButton'
 import {
   ppOrdersGoal, revenueGoal, cpaGoal, roasGoal, MONTHLY_REVENUE_TARGET,
@@ -889,6 +890,10 @@ export default function App() {
    * There is one definition now and it lives in profit-data.
    */
   const [profit7, setProfit7] = useState<ProfitData | null>(null)
+  // The ad rows of the last 7 FULL days, for the alarm rules (frequency, click → checkout, creative CTR, CPA PP 7d).
+  // Fixed window, independent of the selected range: with DZIŚ the range rows held no full day at all, so the rules
+  // said "initiate_checkout / reach empty" while the data was there (2026-12-02).
+  const [alertAdRows, setAlertAdRows] = useState<MetaAdDaily[] | null>(null)
 
   // Conversational state
   const [response, setResponse]           = useState('')
@@ -1016,6 +1021,9 @@ export default function App() {
       setProfitData(await fetchProfitData(rangeDates(rangeRef.current)))
       // The rolling-7 window is fixed, so this does not follow the selector.
       setProfit7(await fetchProfitData(rangeDates('week')))
+      fetchCampaignRows(rangeDates('week'))
+        .then((r) => setAlertAdRows(r.fetchError ? null : (r.dailyRows ?? [])))
+        .catch(() => setAlertAdRows(null))
     } catch (e) {
       // eslint-disable-next-line no-console
       console.warn('GIENIU profit-data failed:', e)
@@ -1567,6 +1575,7 @@ export default function App() {
   // two orders sit in the 22:00–24:00 UTC window. Spend, impressions and clicks
   // still come from the view — those are Meta's own figures on Meta's own day.
   const orderWindow   = countOrdersInWindow(ordersData, rangeFrom, rangeTo)
+  const cpaPp = cpaPpOf(campaignFetchError ? null : campaignDailyRows, ppOrdersRange)
   // Windows where orders outran the sync's one-row-per-run ceiling.
   //
   // OFF since 2026-10-20. Measured against the full Wix export it was right
@@ -1601,15 +1610,17 @@ export default function App() {
   // CPA and ROAS for those 7 days come from profit-data, the same module the
   // card reads — NOT recomputed here. spend7 stays: it is only used to decide
   // whether the window has complete spend, never to divide by.
-  const cpaRolling7  = spend7Complete && profit7?.ok ? (profit7.realCpa ?? null) : null
+  // CPA PP (Filip 2026-12-02): PP spend ÷ PP orders. The CPA thresholds judge this one; blended stays beside it.
+  const pp7Orders = profit7?.ok ? (profit7.productBreakdown?.find(p => p.productKey === 'memory_pack')?.orders ?? 0) : null
+  const cpaPpRolling7 = spend7Complete ? cpaPpOf(alertAdRows, pp7Orders).cpa : null
   const roasRolling7 = spend7Complete && profit7?.ok ? (profit7.realRoas ?? null) : null
 
   const alerts = evaluateAlerts({
     series: dailySeries,
-    cpa: cpaBlended, cpaRolling7,
+    cpa: cpaPp.cpa, cpaRolling7: cpaPpRolling7,
     roas: roasBlended, roasRolling7,
     fullDays: rangeFullDays,
-    adDays: campaignDailyRows.filter(r => last7.some(d => d.date === r.date)),
+    adDays: alertAdRows ?? campaignDailyRows.filter(r => last7.some(d => d.date === r.date)),
     recordStartsOn: ordersData?.recordStartsOn ?? null,
   })
   const alertBy = (rule: string) => alerts.all.find(a => a.rule === rule)
@@ -1640,7 +1651,7 @@ export default function App() {
       }
     : null
 
-  const cpaGoalRes  = cpaGoal(cpaBlended, undefined, alertBy('CPA'))
+  const cpaGoalRes  = cpaGoal(cpaPp.cpa, undefined, alertBy('CPA'))
   const roasGoalRes = roasGoal(roasBlended, alertBy('ROAS'))
 
   // Profit KPI derived states — via mapProfitToSummary for canonical ProfitSummary shape
@@ -1691,6 +1702,8 @@ export default function App() {
       ordersSeries: dailySeries,
       profit: profitData,
       cpa: cpaBlended,
+      cpaPp: cpaPp.cpa,
+      ppSpend: cpaPp.spend,
       roas: roasBlended,
       campaignRows,
       campaignDailyRows,
@@ -1715,7 +1728,7 @@ export default function App() {
     setTimeout(() => setCopyState('idle'), 2000)
   }, [
     range, rangeFrom, rangeTo, rangeSub, displayPerf, prevTrendRows, trendRows,
-    profitData, cpaBlended, roasBlended, campaignRows, campaignDailyRows, campaignFetchError, metaRangeReach,
+    profitData, cpaBlended, cpaPp, roasBlended, campaignRows, campaignDailyRows, campaignFetchError, metaRangeReach,
     ppGoal, revGoal, cpaGoalRes, roasGoalRes, ppOrdersRange, ppExpected,
     rangeTargetDays, goalDaysIn, alerts, todayCtx, dailySeries,
   ])

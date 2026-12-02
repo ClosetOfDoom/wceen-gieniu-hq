@@ -62,7 +62,7 @@ describe('mapInsightRow → meta_ads_daily', () => {
       spend: 242.19, impressions: 9133, clicks: 120, cpm: 26.518121, reach: 7012, frequency: 1.302482,
       link_clicks: 81, link_ctr: 0.886894, cost_per_link_click: 2.99,
       landing_page_views: 37, add_to_cart: 11, initiate_checkout: 9, meta_purchases: 3, meta_purchase_value: 357,
-      cost_per_initiate_checkout: 26.91, cost_per_purchase: 80.73, meta_synced_at: 'T',
+      cost_per_initiate_checkout: 26.91, cost_per_purchase: 80.73, meta_synced_at: 'T', raw_payload: ROW,
     })
   })
   it('link_clicks are inline_link_clicks (the Ads Manager "link clicks"), not the link_click action', () => {
