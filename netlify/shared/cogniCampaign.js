@@ -230,7 +230,6 @@ export function ledgerClient({ url, serviceKey, fetchImpl = fetch }) {
 export async function executeSlot({ plan, deps, config = COGNI_CONFIG }) {
   const { wix, ledger } = deps
   if (!(await ledger.claimSlot(plan.logical_id, config.stream, plan.sendAt))) return { status: 'skipped', reason: 'slot already claimed', logical_id: plan.logical_id }
-  const before = await wix.getSenderName().catch(() => null)
   const results = []
   for (const g of plan.groups) {
     const left = unresolvedTags(g.html)
@@ -256,7 +255,8 @@ export async function executeSlot({ plan, deps, config = COGNI_CONFIG }) {
       results.push({ key: g.key, status, wixCampaignId: campaignId, error: String(e?.message ?? e).slice(0, 300) })
     }
   }
-  if (before) await ensureSenderName(wix, before).catch(() => {})
+  // The slot's sender name stays set: Wix takes the name at SEND time (proven 2026-12-02), so restoring it here would
+  // send the slot under the old name. The next stream sets its own name when nothing is pending.
   const summary = { status: results.every((r) => r.status !== 'failed' && r.status !== 'unknown') ? 'published' : 'partial', results, routed: plan.routed, skipped: plan.skipped }
   await ledger.finishSlot(plan.logical_id, summary.status, summary).catch(() => {})
   return { logical_id: plan.logical_id, sendAt: plan.sendAt, ...summary }

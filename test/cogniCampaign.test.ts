@@ -101,7 +101,7 @@ describe('publishing a slot', () => {
       getCampaign: vi.fn(async () => ({ visibilityStatus: 'PUBLISHED', distributionStatus: 'SCHEDULED' })),
     }
   }
-  it('claims the slot once, one campaign per variant to exactly its contacts, sender of the slot, then restores the sender', async () => {
+  it('claims the slot once, one campaign per variant to exactly its contacts, sender of the slot LEFT SET (Wix reads it at send time)', async () => {
     const plan = planSlot({ pkg, router, slot: slot('C90_20261203_kickoff'), contacts: [contact([HOT]), contact([HOT]), contact([KONTO])] })
     const ledger = fakeLedger(); const wix = fakeWix()
     const r = await executeSlot({ plan, deps: { wix: wix as never, ledger: ledger as never } })
@@ -109,7 +109,7 @@ describe('publishing a slot', () => {
     expect(wix.publishCampaign).toHaveBeenCalledTimes(2)
     expect(wix.publishCampaign.mock.calls.map((c) => (c[1] as { audience: { contactIds: string[] } }).audience.contactIds.length).sort()).toEqual([1, 2])
     expect(wix.setSenderName.mock.calls.map((c) => c[0])).toContain('Cogniś z Cogni')
-    expect(await wix.getSenderName()).toBe('Filip Dąbrowski')
+    expect(await wix.getSenderName()).toBe('Cogniś z Cogni')
     expect((await executeSlot({ plan, deps: { wix: wix as never, ledger: ledger as never } })).status).toBe('skipped') // claimed already
   })
   it('an uncertain publish is checked on Wix before deciding (here: Wix has it → accepted, no resend)', async () => {
@@ -118,5 +118,25 @@ describe('publishing a slot', () => {
     const r = await executeSlot({ plan, deps: { wix: wix as never, ledger: ledger as never } })
     expect(wix.getCampaign).toHaveBeenCalled()
     expect(r.results![0].status).toBe('accepted')
+  })
+})
+
+describe('sender name lock (Wix takes the name at SEND time — proven 2026-12-02)', async () => {
+  const { ensureSenderName } = await import('../netlify/shared/webinarMail.js')
+  const wixWith = (name: string, campaigns: Array<{ distributionStatus: string }>) => {
+    let n = name
+    return { getSenderName: vi.fn(async () => n), setSenderName: vi.fn(async (x: string) => { n = x }), listRecentCampaigns: vi.fn(async () => campaigns) }
+  }
+  it('does not change the name while another campaign is SCHEDULED (it would go out under the new name)', async () => {
+    const w = wixWith('Filip Dąbrowski', [{ distributionStatus: 'SCHEDULED' }])
+    const r = await ensureSenderName(w as never, 'Cogniś z Cogni')
+    expect(r).toMatchObject({ ok: false, locked: true })
+    expect(w.setSenderName).not.toHaveBeenCalled()
+  })
+  it('changes it when nothing is pending; the same name is always fine', async () => {
+    const w = wixWith('Filip Dąbrowski', [{ distributionStatus: 'DISTRIBUTED' }])
+    expect(await ensureSenderName(w as never, 'Cogniś z Cogni')).toMatchObject({ ok: true })
+    const same = wixWith('Cogniś z Cogni', [{ distributionStatus: 'SCHEDULED' }])
+    expect(await ensureSenderName(same as never, 'Cogniś z Cogni')).toMatchObject({ ok: true })
   })
 })

@@ -352,12 +352,25 @@ const hideEmails = (text) => String(text ?? '').replace(/[^\s@<>"'()]+@[^\s@<>"'
  * BEZPIECZNIK NADAWCA: set the sender NAME of the slot in Wix and confirm it by a read. Never throws: a failure is
  * returned as { ok: false, error } and the send goes on anyway (under whatever name Wix has), with the amber
  * NADAWCA_NIE_USTAWIONY alert and a log entry. No e-mail address is ever returned or logged.
+ *
+ * WIX TAKES THE SENDER NAME AT SEND TIME, NOT AT PUBLISH (proven 2026-12-02: two test campaigns published as
+ * "Cogniś z Cogni" and "Marek Szurawski | Cogni", the name set back right after, both arrived as the later name).
+ * So the name is NOT changed while another campaign is SCHEDULED in Wix (it would go out under the new name):
+ * { ok: false, locked: true } instead. Setting the name that is already there is always fine.
  */
 export async function ensureSenderName(wix, fromName) {
   const expected = String(fromName ?? '').trim()
   try {
     if (!expected) throw new Error('brak fromName slotu w konfiguracji')
     if (typeof wix.setSenderName !== 'function' || typeof wix.getSenderName !== 'function') throw new Error('klient Wix nie obsługuje nazwy nadawcy')
+    const current = await wix.getSenderName()
+    if (current === expected) return { expected, ok: true }
+    if (typeof wix.listRecentCampaigns === 'function') {
+      const pending = (await wix.listRecentCampaigns({ limit: 40 }).catch(() => [])).filter((c) => c.distributionStatus === 'SCHEDULED')
+      if (pending.length) {
+        return { expected, ok: false, locked: true, error: `nazwa nadawcy zablokowana: ${pending.length} zaplanowana kampania czeka na wysyłkę jako „${current}” (Wix bierze nazwę w chwili wysyłki)` }
+      }
+    }
     await wix.setSenderName(expected)
     const actual = await wix.getSenderName()
     if (actual !== expected) throw new Error(`odczyt po zmianie: „${actual ?? '—'}” zamiast „${expected}”`)
@@ -629,6 +642,9 @@ export async function manualSend({ slot, file = null, draft = null, subject = nu
 
   const key = `${test ? 'TEST-MANUAL' : 'MANUAL'}-${today}-${slot}-${entry.file}${test ? `-${now.getTime()}` : ''}`
   if (!test && log.some((e) => e.key === key && isProductionSend(e))) return { ok: false, plan, warnings, failed: ['ten mail już został dziś wysłany ręcznie'] }
+  // Stanley's sends never go out under a wrong sender name (Wix takes the name at send time; see ensureSenderName).
+  const pre = await ensureSenderName(wix, config.slots[slot].fromName)
+  if (!pre.ok) return { ok: false, plan, warnings, failed: [`NADAWCA: ${pre.error}`] }
   let campaignId = null
   let sender = null
   try {

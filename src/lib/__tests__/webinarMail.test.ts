@@ -911,7 +911,7 @@ describe('sender name of the slot (BEZPIECZNIK NADAWCA)', () => {
   it('order: the name is set and confirmed by a read BEFORE the campaign is created and published', async () => {
     const { wix, calls } = fakeWix()
     const r = await createAndPublish({ wix, subject: 'T', html: '<p>x</p>', sendAt: '2026-12-01T06:00:00.000Z', audience: testAudience(), fromName: 'Filip Dąbrowski', test: true })
-    expect(calls.order).toEqual(['set-sender:Filip Dąbrowski', 'get-sender', 'create', 'publish'])
+    expect(calls.order).toEqual(['get-sender', 'set-sender:Filip Dąbrowski', 'get-sender', 'create', 'publish'])
     expect(r).toEqual({ campaignId: 'camp-1', sender: { expected: 'Filip Dąbrowski', ok: true } })
   })
 
@@ -919,7 +919,7 @@ describe('sender name of the slot (BEZPIECZNIK NADAWCA)', () => {
     const tue = setup({ auto: true }); await tue.ready
     const r1 = await run(tue, CET_TUE_0600)
     expect(r1).toMatchObject({ status: 'scheduled', sender: { expected: 'Filip Dąbrowski', ok: true } })
-    expect(tue.calls.order.slice(0, 2)).toEqual(['set-sender:Filip Dąbrowski', 'get-sender'])
+    expect(tue.calls.order.slice(0, 3)).toEqual(['get-sender', 'set-sender:Filip Dąbrowski', 'get-sender'])
     expect(tue.calls.order.indexOf('set-sender:Filip Dąbrowski')).toBeLessThan(tue.calls.order.indexOf('publish'))
     expect((await tue.store.getLog()).slice(-1)[0]?.sender).toEqual({ expected: 'Filip Dąbrowski', ok: true })
 
@@ -934,7 +934,7 @@ describe('sender name of the slot (BEZPIECZNIK NADAWCA)', () => {
       const s = setup(); await s.ready
       const r = await adminAction({ action: 'send-test', body: { slot }, deps: s.deps, now: new Date('2026-11-20T10:00:00Z') })
       expect(r).toMatchObject({ ok: true, sender: { expected: name, ok: true } })
-      expect(s.calls.order).toEqual([`set-sender:${name}`, 'get-sender', 'create', 'publish'])
+      expect(s.calls.order.slice(-2)).toEqual(['create', 'publish']); expect(await s.deps.wix.getSenderName!()).toBe(name)
     }
   })
 
