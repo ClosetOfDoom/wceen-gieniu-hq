@@ -14,6 +14,12 @@ export function cogniReadiness({ pkg, now = new Date(), cogniPricing, wsztpOffer
   const issues = []
   if (account && account.status !== 'ACTIVE') issues.push(`Wix Email Marketing account is ${account.status}: no campaign can be created or sent (they fall back to draft at their send time) — the site owner must resolve it in the Wix dashboard`)
   const info = []
+  // Durable additions (cogni-campaign/supplements.json): a variant that could not be added means a profile gets nothing.
+  const sup = pkg.supplement_report
+  if (sup) {
+    for (const i of sup.issues) issues.push(`Cogni supplement: ${i}`)
+    if (sup.changed_sources.length) info.push(`Cogni supplement: the source text of ${sup.changed_sources.length} slot(s) changed since Filip approved it (${sup.changed_sources.slice(0, 3).join(', ')}) — the added variants follow the new text`)
+  }
   const wsztp = slots.filter((s) => s.era_id === 'wsztp')
   if (wsztp.length) {
     const live = liveForSlot(wsztp[0], { wsztpOffer }, config)

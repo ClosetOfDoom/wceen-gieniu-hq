@@ -17,6 +17,8 @@ export const COGNI_CONFIG = Object.freeze({
   /** Master switch of the automatic sends (the env COGNI_PAUSE=1 pauses without a deploy). */
   enabled: true,
   packageFile: 'cogni-campaign/package.json.gz',
+  /** Durable additions applied on every load (cogniSupplements.js); survive a package re-import. */
+  supplementsFile: 'cogni-campaign/supplements.json',
   stream: 'cogni',
   timezone: 'Europe/Warsaw',
   /** Local weekday → { from, to }: a slot at `from` on that weekday goes out at `to` (same date, same offset). */

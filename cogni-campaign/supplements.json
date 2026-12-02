@@ -1,0 +1,64 @@
+{
+  "_readme": "Durable additions to cogni-campaign/package.json.gz, applied at every load by netlify/shared/cogniSupplements.js. Not overwritten by a package re-import. Edit only with Filip's approval.",
+  "rules": [
+    {
+      "id": "sale-neutral-ogolny-nieaktywny",
+      "type": "clone",
+      "approved": "Filip 2026-12-02: Cogni sale offers for everybody without Pro also reach ogolny and KLIENT-NIEAKTYWNY; neutral core (method, Cogni Pro benefits, offer), no claim of an account, a test or a purchase",
+      "era_id": "cogni",
+      "slot": "sale",
+      "source_profile": "hot",
+      "targets": {
+        "ogolny": "Pozostała baza i źródła bez statusu Cogni",
+        "nieaktywny": "Klient nieaktywny bez statusu Cogni"
+      },
+      "goal": "Zastosowanie metody, korzyści Cogni Pro i oferta; bez twierdzenia o koncie, teście lub zakupie konkretnego produktu",
+      "approved_sources": {
+        "C90_20261207_sale": {
+          "html": "cc65b22a8f35350eae11f58e3b303615703134445a9f43a66e68c72e7916edb5",
+          "fallback_html": "7674370317c6791cc56758d6c5b4f5ed1c90adbbee17291fdc73ae535857c448"
+        },
+        "C90_20261214_sale": {
+          "html": "d68604d778ee53ac7b472f576dcc7dd0ed5a77ea70ee24af498f208db6043ae7",
+          "fallback_html": "f31347df03c75e165177ac64b67e00a5a0dba7a93c0f10ed70e0b596a89a1381"
+        },
+        "C90_20261221_sale": {
+          "html": "9dacf00db55f36756af7b8c5e5d99a08917e8a93b0603908e1ad4dc5188a9851",
+          "fallback_html": "7d5dad7901c811461966fc1e155dd482a90a46dff28cc477a5a1676a2f69f2e4"
+        },
+        "C90_20261228_sale": {
+          "html": "436f5dd95812dc8b1d270b3ec7f9d561d8b9905bbb92f0957477aed9cb9f8c09",
+          "fallback_html": "41de9692a4be79e016f72ea76359ed4b3b43ccda8530be69db906f6db63401b9"
+        },
+        "C90_20270104_sale": {
+          "html": "81e3edd3114fa7d03bdf8dcf78df72cb13b7d78f5e514b910e50d2d468b0eed6",
+          "fallback_html": "aeda5b06f4e40bd19c660c23281fd786b696ff7307a363e266ea0149d759c240"
+        },
+        "C90_20270111_sale": {
+          "html": "cfd61bdc0b6c3504627fc122f38f34fcf7b62f64f1bb69fe664974bcf6b9f690",
+          "fallback_html": "31bae9b3f8f5198b54ac3403cad89d9f68699343d043d747f487c462a4068921"
+        },
+        "C90_20270118_sale": {
+          "html": "67889364f5a821cfbdfe0f09be13a9d00af3e7158e4b51e935385529465a271c",
+          "fallback_html": "96072ed83991731ffc470e9619ba0dc0c7035aef0f0596784892db88850e177d"
+        },
+        "C90_20270125_sale": {
+          "html": "9e141bc0deddaec8b4d7f6876ab7820ce15900b9eed3255b2ac415a5139ec1cc",
+          "fallback_html": "2c8b32981d3c263e3e3eea0b83fdf88e8373cd214ab41a80d32495d8b46d2961"
+        },
+        "C90_20270201_sale": {
+          "html": "096443fadf747b55544468a0c5d087d33fe3cac463206fc1fd6657bcec0a3641",
+          "fallback_html": "948684628ad9d6cdb46bec65a29e9e387a3d0925f65cad4dd712de27f6ccddbc"
+        },
+        "C90_20270208_sale": {
+          "html": "3bb9090660b23d94d5d5588fe442c89d17f45f0db4c9874be5cb263e6e54c103",
+          "fallback_html": "c55531e8730145803228b81bee09302da96c0d8603928395a9dcada45370bf2e"
+        },
+        "C90_20270215_sale": {
+          "html": "78c2fc10d4a465c54fa6b9c7db273e7dafe1ed64fe3909c19c595e6574a25054",
+          "fallback_html": "a49e1e8f10beed27cd1791cc1e2b6086f08f33b17276cad278abb5a1149e786e"
+        }
+      }
+    }
+  ]
+}

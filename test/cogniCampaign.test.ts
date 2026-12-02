@@ -18,9 +18,9 @@ const KONTO = 'custom.cogni-konto-hU5ux'
 const GRANT = 'custom.cogni-grant-DXkVE'
 
 describe('the package', () => {
-  it('109 slots 3.12.2026–30.06.2027, 1380 active variants, archive never loaded', () => {
+  it('109 slots 3.12.2026–30.06.2027, 1380 active variants in the package + 22 durable supplements (11 sale slots × ogolny, nieaktywny), archive never loaded', () => {
     expect(slots).toHaveLength(109)
-    expect(slots.reduce((k, s) => k + Object.keys(s.byProfile).length, 0)).toBe(1380)
+    expect(slots.reduce((k, s) => k + Object.keys(s.byProfile).length, 0)).toBe(1380 + 22)
     expect(slots[0].logical_id).toBe('C90_20261203_kickoff')
     expect(slots.at(-1)!.send_at.slice(0, 10)).toBe('2027-06-30')
     expect(slots.some((s) => Object.values(s.byProfile).some((m: { status?: string }) => m.status === 'SUPERSEDED_DO_NOT_SEND'))).toBe(false)

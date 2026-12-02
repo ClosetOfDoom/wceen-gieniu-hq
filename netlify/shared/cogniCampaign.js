@@ -23,6 +23,7 @@ import vm from 'node:vm'
 import { COGNI_CONFIG, effectiveSendAt } from './cogniConfig.js'
 import { unresolvedTags, ensureSenderName } from './webinarMail.js'
 import { hasRelevantFutureTurnus } from './cogniLive.js'
+import { applySupplements } from './cogniSupplements.js'
 
 // ── package ─────────────────────────────────────────────────────────────────
 
@@ -33,11 +34,17 @@ export async function loadCogniPackage(config = COGNI_CONFIG) {
   const here = path.dirname(fileURLToPath(import.meta.url))
   let lastError = null
   for (const root of [process.cwd(), path.resolve(here, '..', '..'), process.env.LAMBDA_TASK_ROOT].filter(Boolean)) {
+    let pkg
     try {
       const gz = await readFile(path.join(root, config.packageFile))
-      cachedPackage = JSON.parse(zlib.gunzipSync(gz).toString('utf8'))
-      return cachedPackage
-    } catch (e) { lastError = e }
+      pkg = JSON.parse(zlib.gunzipSync(gz).toString('utf8'))
+    } catch (e) { lastError = e; continue }
+    // Durable additions (cogni-campaign/supplements.json, separate so a package re-import keeps them). A file that is
+    // present but unreadable is an error: silently sending without the additions would cut the target profiles off.
+    let supplements = null
+    try { supplements = JSON.parse(await readFile(path.join(root, config.supplementsFile), 'utf8')) } catch (e) { if (e.code !== 'ENOENT') throw new Error(`Cogni supplements unreadable (${config.supplementsFile}): ${e.message}`) }
+    cachedPackage = supplements ? applySupplements(pkg, supplements) : pkg
+    return cachedPackage
   }
   throw new Error(`Cogni package not found (${config.packageFile}): ${lastError?.code ?? lastError?.message}`)
 }
