@@ -366,9 +366,10 @@ export async function ensureSenderName(wix, fromName) {
     const current = await wix.getSenderName()
     if (current === expected) return { expected, ok: true }
     if (typeof wix.listRecentCampaigns === 'function') {
-      const pending = (await wix.listRecentCampaigns({ limit: 40 }).catch(() => [])).filter((c) => c.distributionStatus === 'SCHEDULED')
+      // Every campaign not yet in a final state holds the lock: scheduled, in Wix's checks, sending, paused.
+      const pending = (await wix.listRecentCampaigns({ limit: 40 }).catch(() => [])).filter((c) => PENDING.has(c.distributionStatus))
       if (pending.length) {
-        return { expected, ok: false, locked: true, error: `nazwa nadawcy zablokowana: ${pending.length} zaplanowana kampania czeka na wysyłkę jako „${current}” (Wix bierze nazwę w chwili wysyłki)` }
+        return { expected, ok: false, locked: true, error: `nazwa nadawcy zablokowana: ${pending.length} niezakończona kampania (zaplanowana / w kontroli / w wysyłce) czeka jako „${current}” (Wix bierze nazwę w chwili wysyłki)` }
       }
     }
     await wix.setSenderName(expected)
