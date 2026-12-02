@@ -131,6 +131,16 @@ export async function fetchAllContacts({ apiKey, siteId, fetchImpl = fetch }) {
 
 // ── the plan of one slot ────────────────────────────────────────────────────
 
+/**
+ * The package HTML carries internal comments (COGNI_AGENT_META with the goal, audience rule and agent instructions;
+ * notes such as "WIX: pozostaw natywny…"). They reached the inbox in the 2026-12-02 test: removed before a campaign is
+ * created. Outlook conditional comments (<!--[if …]>, <!--<![endif]-->) stay — the button for Outlook depends on them.
+ */
+export function stripInternalComments(html) {
+  return String(html ?? '').replace(/<!--(?!\[if|<!|>)[\s\S]*?-->(\r?\n)?/g, '')
+}
+
+
 const BLOCKING = new Set(['accepted', 'in_flight', 'unknown'])
 const localDate = (iso, tz) => new Intl.DateTimeFormat('sv-SE', { timeZone: tz }).format(new Date(iso))
 const addDays = (ymd, n) => new Date(Date.parse(`${ymd}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
@@ -193,7 +203,7 @@ export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinar
 
     routed[route.profile] = (routed[route.profile] ?? 0) + 1
     const key = `${msg.campaign_id}|${d.variant}`
-    const g = groups.get(key) ?? { key, campaign_id: msg.campaign_id, logical_id: msg.logical_id, profile_id: msg.profile_id, variant: d.variant, subject: d.subject, preheader: d.preheader, from_name: d.from_name, html: d.html, contactIds: [] }
+    const g = groups.get(key) ?? { key, campaign_id: msg.campaign_id, logical_id: msg.logical_id, profile_id: msg.profile_id, variant: d.variant, subject: d.subject, preheader: d.preheader, from_name: d.from_name, html: stripInternalComments(d.html), contactIds: [] }
     g.contactIds.push(c.canonicalId)
     groups.set(key, g)
   }

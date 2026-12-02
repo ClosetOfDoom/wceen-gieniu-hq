@@ -6,7 +6,7 @@ import { marketingEligibility, screenContacts, audienceFrom, testAudienceFor, as
 import { createWixClient } from '../netlify/shared/webinarMailWix.js'
 import { resolveProductionAudience, testAudience } from '../netlify/shared/webinarMail.js'
 import { WEBINAR_MAIL_CONFIG } from '../netlify/shared/webinarMailConfig.js'
-import { loadCogniPackage, makeRouter, buildSlots, planSlot, executeSlot } from '../netlify/shared/cogniCampaign.js'
+import { loadCogniPackage, makeRouter, buildSlots, planSlot, executeSlot, stripInternalComments } from '../netlify/shared/cogniCampaign.js'
 
 let n = 0
 const c = (sub: string | undefined, del: string | undefined, over: Record<string, unknown> = {}) => ({
@@ -87,5 +87,24 @@ describe('only a filtered list can be published', () => {
     const r = await executeSlot({ plan, deps: { wix: wix as never, ledger: ledger as never } })
     expect(r.status).toBe('published')
     expect(published).toHaveLength(1)
+  })
+})
+
+describe('no internal metadata reaches the inbox (test 2026-12-02)', () => {
+  it('COGNI_AGENT_META and plain comments are removed; Outlook conditional comments stay', () => {
+    const h = '<head><!-- COGNI_AGENT_META {"goal":"x"} -->\n<!--[if mso]><xml>a</xml><![endif]--></head><td><!-- WIX: note --></td><!--[if !mso]><!--><a href="u">b</a><!--<![endif]-->'
+    const out = stripInternalComments(h)
+    expect(out).not.toMatch(/COGNI_AGENT_META|WIX: note/)
+    expect(out).toContain('<!--[if mso]><xml>a</xml><![endif]-->')
+    expect(out).toContain('<!--[if !mso]><!--><a href="u">b</a><!--<![endif]-->')
+  })
+  it('every planned group of every slot is free of internal comments', async () => {
+    const pkg = await loadCogniPackage()
+    const router = makeRouter(pkg)
+    const slots = buildSlots(pkg).slice(0, 12)
+    for (const slot of slots) {
+      const contacts = Object.keys(slot.byProfile).map(() => c('SUBSCRIBED', 'VALID'))
+      for (const g of planSlot({ pkg, router, slot, contacts }).groups) expect(g.html).not.toMatch(/COGNI_AGENT_META|<!--\s*WIX:/)
+    }
   })
 })
