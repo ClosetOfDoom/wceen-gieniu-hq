@@ -193,8 +193,8 @@ export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinar
     const d = router.dispatch(c, { ...msg, send_at: slot.effective }, cogniLedger, evalAt, registry, live ?? config.live)
     if (!d.allowed) { skip(d.reason); continue }
 
-    // Filip's combined rules: every marketing mail counts (Cogni ledger + webinar sends to subscribed & valid contacts).
-    const webinar = c.emailMarketingStatus === 'SUBSCRIBED' && c.deliverability === 'VALID' ? webinarSends : []
+    // Filip's combined rules: every marketing mail counts (Cogni ledger + webinar sends to the subscribed base).
+    const webinar = c.emailMarketingStatus === 'SUBSCRIBED' && !c.suppressed ? webinarSends : []
     const all = [...history.map((r) => r.at), ...webinar.map((w) => w.at)]
     // Frequency limits only when enforced (OFF since Filip's correction of 2026-12-02; cogniConfig.limits.enforce).
     if (L.enforce && all.some((at) => Math.abs(Date.parse(at) - Date.parse(sendAt)) < L.minGapHours * 3600000)) { skip('MIN_12_HOURS'); continue }

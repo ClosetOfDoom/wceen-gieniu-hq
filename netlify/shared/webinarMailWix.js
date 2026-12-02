@@ -5,7 +5,7 @@
 //   GET  /email-marketing/v1/campaigns            (list; statuses, distributionStatus, publishingData)
 //   POST /email-marketing/v1/campaigns            (create from HTML: campaignEditorType HTML)
 //   POST /email-marketing/v1/campaigns/{id}/publish   (emailDistributionOptions: contactIds ONLY, sendAt, emailSubject)
-//   POST /contacts/v4/contacts/query                  (filter subscriptionStatus SUBSCRIBED + deliverabilityStatus VALID → the recipients)
+//   POST /contacts/v4/contacts/query                  (filter subscriptionStatus SUBSCRIBED → marketingAudience.js → the recipients)
 //   GET  /email-marketing/v1/campaigns/{id}           (status of one campaign)
 //   POST /email-marketing/v1/campaigns/{id}/preview   (rendered HTML + subject)
 //   GET  /email-marketing/v1/campaigns/statistics
@@ -21,10 +21,10 @@
 
 const BASE = 'https://www.wixapis.com'
 /** The e-mail subscribers (WEBINAR_MAIL_CONFIG.audience.contactsFilter; a test asserts both are the same). */
-import { assertSendable, screenContacts } from './marketingAudience.js'
+import { assertSendable, screenContacts, MARKETING_POLICY } from './marketingAudience.js'
 import { assertNoInternalMarkers, stripInternalComments } from './htmlSanitize.js'
 
-const SUBSCRIBED_FILTER = Object.freeze({ 'primaryEmail.subscriptionStatus': 'SUBSCRIBED', 'primaryEmail.deliverabilityStatus': 'VALID' })
+const SUBSCRIBED_FILTER = Object.freeze({ 'primaryEmail.subscriptionStatus': 'SUBSCRIBED' })
 export { SUBSCRIBED_FILTER }
 
 export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
@@ -143,9 +143,10 @@ export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
     },
 
     /**
-     * IDs of every contact whose PRIMARY e-mail is SUBSCRIBED and VALID: { ids, total } (total = what Wix reports for the filter).
-     * Every returned contact is checked again (subscriptionStatus SUBSCRIBED, deliverabilityStatus VALID); one that is not, a
-     * duplicate, or a count that differs from total throws, so the run fails closed. No e-mail address leaves this function.
+     * IDs of every contact whose PRIMARY e-mail is SUBSCRIBED, screened by the shared filter (MARKETING_POLICY: no bounce,
+     * no spam complaint, one contact per address): { ids, total, subscribed, skipped, proof } (total = ids.length;
+     * subscribed = what Wix reports for the query). A contact that is not SUBSCRIBED, a duplicate id, or a fetched count
+     * that differs from Wix's total throws, so the run fails closed. No e-mail address leaves this function.
      */
     async listEmailSubscriberIds() {
       const ids = new Set()
@@ -158,7 +159,6 @@ export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
         const contacts = j.contacts ?? []
         for (const c of contacts) {
           if (c.primaryEmail?.subscriptionStatus !== 'SUBSCRIBED') throw new Error('Wix zwrócił kontakt bez subskrypcji w zapytaniu o subskrybentów')
-          if (c.primaryEmail?.deliverabilityStatus !== 'VALID') throw new Error('Wix zwrócił kontakt z niedoręczalnym adresem w zapytaniu o subskrybentów')
           if (ids.has(c.id)) throw new Error('Wix zwrócił ten sam kontakt dwa razy w zapytaniu o subskrybentów')
           ids.add(c.id)
           seen.push(c)
@@ -169,9 +169,9 @@ export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
       if (!Number.isInteger(total)) throw new Error('Wix nie podał liczby subskrybentów')
       if (ids.size !== total) throw new Error(`lista subskrybentów niepełna: ${ids.size} ID, Wix podaje ${total}`)
       // The shared filter screens every contact again; the proof (no addresses) lets audienceFrom build the list.
-      const { proof, skipped } = screenContacts(seen)
-      if (Object.keys(skipped).length) throw new Error(`wspólny filtr odrzucił kontakty z zapytania o subskrybentów: ${JSON.stringify(skipped)}`)
-      return { ids: [...ids], total, proof }
+      const { eligible, proof, skipped } = screenContacts(seen, MARKETING_POLICY)
+      const out = eligible.map((c) => c.id)
+      return { ids: out, total: out.length, subscribed: total, skipped, proof }
     },
 
     async getCampaign(campaignId) {

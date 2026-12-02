@@ -252,12 +252,12 @@ function selectionProblems(config) {
   const extra = Object.keys(a).filter((k) => !['selection', 'name', 'contactsFilter'].includes(k))
   if (extra.length) problems.push(`niedozwolone pola odbiorców w konfiguracji: ${extra.join(', ')}`)
   const f = a.contactsFilter ?? {}
-  if (Object.keys(f).length !== 2 || f['primaryEmail.subscriptionStatus'] !== 'SUBSCRIBED' || f['primaryEmail.deliverabilityStatus'] !== 'VALID') problems.push('filtr odbiorców w konfiguracji musi być dokładnie subscriptionStatus = SUBSCRIBED i deliverabilityStatus = VALID')
+  if (Object.keys(f).length !== 1 || f['primaryEmail.subscriptionStatus'] !== 'SUBSCRIBED') problems.push('filtr odbiorców w konfiguracji musi być dokładnie subscriptionStatus = SUBSCRIBED (resztę robi wspólny filtr)')
   return problems
 }
 
 /**
- * The production audience: { contactIds } = every Wix contact whose primary e-mail is SUBSCRIBED and VALID, asked from Wix now.
+ * The production audience: { contactIds } = every Wix contact whose primary e-mail is SUBSCRIBED, asked from Wix now, screened by the shared filter.
  * Returns { audience, count, total, name } — audience is frozen and registered as resolved (assertProductionAudience).
  */
 export async function resolveProductionAudience(wix, config = WEBINAR_MAIL_CONFIG) {
@@ -265,7 +265,7 @@ export async function resolveProductionAudience(wix, config = WEBINAR_MAIL_CONFI
   if (problems.length) throw new Error(`BEZPIECZNIK PRODUKCJI: ${problems.join('; ')}`)
   if (typeof wix?.listEmailSubscriberIds !== 'function') throw new Error('klient Wix nie umie pobrać subskrybentów')
   const { ids, total, proof } = await wix.listEmailSubscriberIds()
-  // The shared filter (marketingAudience.js): SUBSCRIBED + VALID per contact; the Wix client publishes nothing else.
+  // The shared filter (marketingAudience.js, MARKETING_POLICY) per contact; the Wix client publishes nothing else.
   const audience = audienceFrom(proof, ids)
   RESOLVED.add(audience)
   return { audience, count: ids.length, total, name: config.audience.name }
@@ -309,7 +309,10 @@ export function evaluateRecipients(resolved, baseline, config = WEBINAR_MAIL_CON
 export async function recipientsBaseline(store, config = WEBINAR_MAIL_CONFIG) {
   try {
     const r = typeof store?.getRecipients === 'function' ? await store.getRecipients() : null
-    if (r && Number.isInteger(r.count) && r.count > 0) return r.count
+    // A store entry older than the config baseline's `at` (a deliberate audience change) does not count.
+    const cfgAt = Date.parse(config.recipientsBaseline.at)
+    const fresh = !Number.isFinite(cfgAt) || !r?.at || Date.parse(r.at) >= cfgAt
+    if (r && Number.isInteger(r.count) && r.count > 0 && fresh) return r.count
   } catch { /* fall back to the config */ }
   return config.recipientsBaseline.count
 }

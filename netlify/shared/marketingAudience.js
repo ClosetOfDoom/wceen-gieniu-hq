@@ -1,15 +1,16 @@
 // marketingAudience.js — the ONE recipient filter of every production marketing mail (Cogni, webinars, Stanley's manual
 // sends, retries, queues). Filip 2026-12-02: a concrete address qualifies only with a current, unambiguous
 // subscriptionStatus SUBSCRIBED and no deliverability block. No data, UNKNOWN or conflicting data → skipped.
-// Policy per stream: STRICT_POLICY (VALID only) by default — webinar automat, Stanley; Cogni passes its own policy
-// (cogniConfig.audience: VALID, INACTIVE, NOT_SET — Filip's correction of 2026-12-02). BOUNCED / SPAM_COMPLAINT never pass.
+// Policy: MARKETING_POLICY (VALID, INACTIVE, NOT_SET) for EVERY production stream — Cogni, webinars, WSZTP offers,
+// Stanley (Filip 2026-12-02: "the most important offers — Cogni, WSZTP, webinars — always go to as many addresses as
+// possible"). STRICT_POLICY (VALID only) stays for callers that ask for it. BOUNCED / SPAM_COMPLAINT never pass.
 // A label, a purchase or the contact merely existing never replaces the subscription status; consents are never changed
 // here to make a contact pass.
 //
-// Deliverability: only VALID passes. BOUNCED and SPAM_COMPLAINT are blocks; NOT_SET is "no data"; INACTIVE is Wix's own
+// Deliverability: BOUNCED and SPAM_COMPLAINT are blocks; NOT_SET = not mailed yet; INACTIVE is Wix's own
 // deliverability flag for an address that got ≥5 campaigns and opened / clicked none of them — Wix "strongly advises
 // removing" these before a campaign (Help Center, Email Marketing contact statuses). It is NOT an unsubscribe and not
-// the label KLIENT-NIEAKTYWNY: those contacts stay subscribed, they are only not mailed while Wix flags them.
+// the label KLIENT-NIEAKTYWNY: those contacts stay subscribed and ARE mailed (Filip 2026-12-02); statuses never change here.
 //
 // Why a module of its own (2026-12-02): on 1.12 a one-off send went to 6198 contacts incl. 617/630 NOT_SET (no
 // marketing consent) and ~3000 SUBSCRIBED+INACTIVE through a path that skipped the webinar guard; the Wix account was
@@ -19,12 +20,14 @@
 
 import { WEBINAR_MAIL_CONFIG } from './webinarMailConfig.js'
 
-/** Deliverability allowed by default (webinar automat, Stanley): VALID only. Cogni passes its own policy (cogniConfig.audience). */
+/** VALID only — kept for callers that ask for it explicitly. */
 export const STRICT_POLICY = Object.freeze({ deliverability: Object.freeze(['VALID']) })
+/** Every production marketing send: the whole subscribed base minus bounces and spam complaints (Filip 2026-12-02). */
+export const MARKETING_POLICY = Object.freeze({ deliverability: Object.freeze(['VALID', 'INACTIVE', 'NOT_SET']) })
 const BLOCKED = new Set(['BOUNCED', 'SPAM_COMPLAINT'])
 
 /** Why a contact does / does not qualify. → { ok: true } | { ok: false, reason } */
-export function marketingEligibility(contact, policy = STRICT_POLICY) {
+export function marketingEligibility(contact, policy = MARKETING_POLICY) {
   const pe = contact?.primaryEmail ?? {}
   const email = String(pe.email ?? '').trim()
   if (!contact?.id) return { ok: false, reason: 'NO_CONTACT_ID' }
@@ -50,7 +53,7 @@ const SENDABLE = new WeakSet() // audiences built by audienceFrom / testAudience
  * = conflicting data → every copy is skipped). → { eligible: contact[], skipped: { reason: n }, proof }
  * `proof` is opaque: audienceFrom(proof, ids) accepts only ids that passed here.
  */
-export function screenContacts(contacts, policy = STRICT_POLICY) {
+export function screenContacts(contacts, policy = MARKETING_POLICY) {
   const verdict = new Map()
   const byEmail = new Map()
   for (const c of contacts ?? []) {
@@ -93,7 +96,7 @@ export function audienceFrom(proof, ids) {
   if (!list.length) throw new Error('FILTR ODBIORCÓW: brak odbiorców')
   if (new Set(list).size !== list.length) throw new Error('FILTR ODBIORCÓW: powtórzony kontakt')
   const bad = list.filter((id) => !ok.has(id))
-  if (bad.length) throw new Error(`FILTR ODBIORCÓW: ${bad.length} kontakt(ów) bez SUBSCRIBED + VALID`)
+  if (bad.length) throw new Error(`FILTR ODBIORCÓW: ${bad.length} kontakt(ów) spoza wspólnego filtra (SUBSCRIBED, bez odbić i spamu)`)
   const audience = Object.freeze({ contactIds: Object.freeze(list) })
   SENDABLE.add(audience)
   return audience
@@ -109,6 +112,6 @@ export function testAudienceFor(contactId, config = WEBINAR_MAIL_CONFIG) {
 
 /** Hard stop in the Wix client: publishing is possible only to an audience built above. */
 export function assertSendable(audience) {
-  if (!SENDABLE.has(audience)) throw new Error('FILTR ODBIORCÓW: publikacja odrzucona — lista odbiorców nie pochodzi ze wspólnego filtra (SUBSCRIBED + VALID)')
+  if (!SENDABLE.has(audience)) throw new Error('FILTR ODBIORCÓW: publikacja odrzucona — lista odbiorców nie pochodzi ze wspólnego filtra (SUBSCRIBED, bez odbić i spamu)')
   return true
 }

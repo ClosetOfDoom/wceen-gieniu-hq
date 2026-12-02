@@ -29,18 +29,23 @@ export const WEBINAR_MAIL_CONFIG = Object.freeze({
    * Wix accepted a 6440-ID contactIds publish on 2026-11-24 (test campaign 19de7f6c, only the test contact real).
    * Until 2026-11-24 production went to the label "contacts-all" (~6950 recipients incl. NOT_SET): now rejected by
    * assertProductionAudience, as is any label, segment or contact list that the subscriber query did not produce.
+   * Filip 2026-12-02: webinars go to as many addresses as possible. Wix is asked for every SUBSCRIBED contact and the
+   * shared filter (marketingAudience.js, MARKETING_POLICY) keeps VALID, INACTIVE and NOT_SET; BOUNCED, SPAM_COMPLAINT and
+   * a second contact on the same address are dropped. Until 2026-12-02 only VALID (~2550) got the webinar mails.
    */
   audience: Object.freeze({
     selection: 'subskrybenci-email',
-    name: 'Subskrybenci e-mail (SUBSCRIBED + VALID)',
-    contactsFilter: Object.freeze({ 'primaryEmail.subscriptionStatus': 'SUBSCRIBED', 'primaryEmail.deliverabilityStatus': 'VALID' }),
+    name: 'Subskrybenci e-mail (SUBSCRIBED, bez odbić i spamu)',
+    contactsFilter: Object.freeze({ 'primaryEmail.subscriptionStatus': 'SUBSCRIBED' }),
   }),
   /**
    * BEZPIECZNIK ODBIORCY: a production publish needs 0 < recipients ≤ recipientsMaxGrowth × the last recorded subscriber
-   * count (store "recipients", written after every production publish; recipientsBaseline until the first one).
+   * count (store "recipients", written after every production publish). recipientsBaseline wins over a store entry older
+   * than its `at`, so a deliberate change of the audience resets the fuse once (2026-12-02: VALID only, 2529 → the whole
+   * subscribed base, 5585 counted live that day).
    */
   recipientsMaxGrowth: 1.1,
-  recipientsBaseline: Object.freeze({ count: 2976, at: '2026-11-24' }),
+  recipientsBaseline: Object.freeze({ count: 5585, at: '2026-12-02T18:00:00Z' }),
   /**
    * "Wyślij test" = the SAME Create + Publish as production, but to exactly ONE Wix contact.
    * testContactId is the existing Wix contact whose PRIMARY e-mail is testRecipient (checked 2026-11-20: SUBSCRIBED,

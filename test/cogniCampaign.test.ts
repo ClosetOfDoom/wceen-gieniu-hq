@@ -60,8 +60,9 @@ describe('the plan of a slot', () => {
     const near = [{ at: '2026-12-06T08:00:00.000Z', audience: 'subscribed_valid' }] // 09:00 same morning
     expect(planSlot({ pkg, router, slot: s, contacts: [c], webinarSends: near, config: E }).skipped).toMatchObject({ MIN_12_HOURS: 1 })
     expect(planSlot({ pkg, router, slot: s, contacts: [c], webinarSends: near }).groups).toHaveLength(1) // default: not blocked
-    const inactive = contact([HOT], { deliverabilityStatus: 'INACTIVE' }) // Cogni audience keeps subscribed INACTIVE (correction 2026-12-02)
-    expect(planSlot({ pkg, router, slot: s, contacts: [inactive], webinarSends: near, config: E }).groups).toHaveLength(1)
+    const inactive = contact([HOT], { deliverabilityStatus: 'INACTIVE' }) // in the audience of Cogni AND the webinars (2026-12-02)
+    expect(planSlot({ pkg, router, slot: s, contacts: [inactive], webinarSends: near }).groups).toHaveLength(1)
+    expect(planSlot({ pkg, router, slot: s, contacts: [inactive], webinarSends: near, config: E }).skipped).toMatchObject({ MIN_12_HOURS: 1 })
     const ledgerRows = ['2026-12-01T18:15:00Z', '2026-12-02T18:15:00Z', '2026-12-03T18:15:00Z', '2026-12-04T18:15:00Z'].map((at, i) => ({ identity: c.id, logical_id: `X${i}`, campaign_id: `X${i}`, stream: 'webinar', at, status: 'accepted' }))
     const webinar = [{ at: '2026-12-01T06:00:00.000Z', audience: 'subscribed_valid' }, { at: '2026-12-03T06:00:00.000Z', audience: 'subscribed_valid' }]
     expect(planSlot({ pkg, router, slot: s, contacts: [c], ledgerRows, webinarSends: webinar, config: E }).skipped).toMatchObject({ SIX_IN_SEVEN_LOCAL_DATES: 1 })

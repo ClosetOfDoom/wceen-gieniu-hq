@@ -66,7 +66,7 @@ describe('typos and who-gets-it questions are answered from data, never refused'
   it('a recipients question is answered first, with the live count from Wix', async () => {
     const d = { ...deps(), wix: { ...wix, getSenderName: async () => 'Filip Dąbrowski', countEmailSubscribers: async () => 2496 } }
     const r = await answerMailQueue({ deps: d as never, message: 'kto jest adresatem maila o 12?', now: NOW })
-    expect(r.answerText.split('\n')[0]).toBe('Recipients of every webinar mail: Subskrybenci e-mail (SUBSCRIBED + VALID), 2496 contacts now.')
+    expect(r.answerText.split('\n')[0]).toBe('Recipients of every webinar mail: Subskrybenci e-mail (SUBSCRIBED, bez odbić i spamu), 2496 contacts now.')
     expect(r.answerText).toContain('2496 contacts now')
     expect(r.answerText).not.toMatch(/cannot assist|afraid/i)
   })

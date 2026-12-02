@@ -11,6 +11,8 @@
 //   · event mails REPLACE a matching slot instead of adding a seventh mail;
 //   · unsubscribes, delivery blocks, history and dedup stay shared — separate streams change the schedule only.
 
+import { MARKETING_POLICY } from './marketingAudience.js'
+
 export const COGNI_CONFIG = Object.freeze({
   /** Master switch of the automatic sends (the env COGNI_PAUSE=1 pauses without a deploy). */
   enabled: true,
@@ -40,7 +42,7 @@ export const COGNI_CONFIG = Object.freeze({
    * (Wix: no opens in the last 5 campaigns) and NOT_SET (never mailed) stay in; BOUNCED and SPAM_COMPLAINT are out;
    * unsubscribed / no confirmed subscription are out (marketingAudience.js). Statuses are never changed.
    */
-  audience: Object.freeze({ deliverability: Object.freeze(['VALID', 'INACTIVE', 'NOT_SET']) }),
+  audience: MARKETING_POLICY,
   /** Live offer checks. Nothing is set true without a fresh read; unset → the router picks the complete fallback. */
   live: Object.freeze({}),
 })

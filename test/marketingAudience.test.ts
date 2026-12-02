@@ -1,8 +1,8 @@
 // The ONE recipient filter of every production marketing mail (Filip 2026-12-02). Regression of 1.12: a send to 6198
 // contacts incl. NOT_SET (no consent) and SUBSCRIBED + INACTIVE went past the webinar guard; the Wix account was
-// suspended the next day. Now only SUBSCRIBED + VALID passes, and the Wix client refuses any other list.
+// suspended the next day. Now only SUBSCRIBED without a bounce / spam complaint passes, and the Wix client refuses any other list.
 import { describe, expect, it, vi } from 'vitest'
-import { marketingEligibility, screenContacts, audienceFrom, testAudienceFor, assertSendable } from '../netlify/shared/marketingAudience.js'
+import { marketingEligibility, screenContacts, audienceFrom, testAudienceFor, assertSendable, STRICT_POLICY } from '../netlify/shared/marketingAudience.js'
 import { createWixClient } from '../netlify/shared/webinarMailWix.js'
 import { resolveProductionAudience, testAudience } from '../netlify/shared/webinarMail.js'
 import { WEBINAR_MAIL_CONFIG } from '../netlify/shared/webinarMailConfig.js'
@@ -17,15 +17,17 @@ const c = (sub: string | undefined, del: string | undefined, over: Record<string
 })
 
 describe('who qualifies', () => {
-  it('only SUBSCRIBED + VALID; no consent, inactive, bounced, spam, no data → skipped', () => {
+  it('the whole subscribed base (VALID, INACTIVE, NOT_SET); no consent, unsubscribed, bounced, spam, no data → skipped', () => {
     expect(marketingEligibility(c('SUBSCRIBED', 'VALID'))).toEqual({ ok: true })
     expect(marketingEligibility(c('NOT_SET', 'VALID'))).toEqual({ ok: false, reason: 'SUBSCRIPTION_NOT_SET' }) // the 617/630 of 1.12
-    expect(marketingEligibility(c('SUBSCRIBED', 'INACTIVE'))).toEqual({ ok: false, reason: 'DELIVERABILITY_INACTIVE' }) // the ~3000 of 1.12
+    expect(marketingEligibility(c('SUBSCRIBED', 'INACTIVE'))).toEqual({ ok: true }) // Filip 2026-12-02: subscribed → mailed
+    expect(marketingEligibility(c('SUBSCRIBED', 'INACTIVE'), STRICT_POLICY)).toEqual({ ok: false, reason: 'DELIVERABILITY_INACTIVE' })
     expect(marketingEligibility(c('UNSUBSCRIBED', 'VALID')).ok).toBe(false)
     expect(marketingEligibility(c('PENDING', 'VALID')).ok).toBe(false)
     expect(marketingEligibility(c('SUBSCRIBED', 'BOUNCED')).ok).toBe(false)
     expect(marketingEligibility(c('SUBSCRIBED', 'SPAM_COMPLAINT')).ok).toBe(false)
-    expect(marketingEligibility(c('SUBSCRIBED', 'NOT_SET'))).toEqual({ ok: false, reason: 'DELIVERABILITY_NOT_SET' })
+    expect(marketingEligibility(c('SUBSCRIBED', 'NOT_SET'))).toEqual({ ok: true })
+    expect(marketingEligibility(c('SUBSCRIBED', 'NOT_SET'), STRICT_POLICY)).toEqual({ ok: false, reason: 'DELIVERABILITY_NOT_SET' })
     expect(marketingEligibility(c(undefined, undefined))).toEqual({ ok: false, reason: 'SUBSCRIPTION_NO_DATA' })
     expect(marketingEligibility({ id: 'x', primaryEmail: { subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } })).toEqual({ ok: false, reason: 'NO_EMAIL' })
   })

@@ -98,7 +98,7 @@ export interface WixLike {
   getSenderName?(): Promise<string | null>
   setSenderName?(fromName: string): Promise<{ fromName: string; changed: boolean }>
   /** IDs of every contact whose primary e-mail is SUBSCRIBED, and the total Wix reports for that filter. */
-  listEmailSubscriberIds?(): Promise<{ ids: string[]; total: number; proof?: import("./marketingAudience.js").AudienceProof }>
+  listEmailSubscriberIds?(): Promise<{ ids: string[]; total: number; subscribed?: number; skipped?: Record<string, number>; proof?: import("./marketingAudience.js").AudienceProof }>
   countEmailSubscribers?(): Promise<number>
 }
 export function findSendsToday(args: { slot: SlotName; today: string; wix: WixLike; knownIds?: string[] }, config?: WebinarMailConfig): Promise<{ campaignId: string }[]>
