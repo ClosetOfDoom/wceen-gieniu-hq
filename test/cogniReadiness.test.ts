@@ -26,6 +26,11 @@ describe('readiness of the future slots', () => {
     const b = new Map([['a@x.pl', { verified: true, season: 2027, status: 'confirmed', turnusId: null }]])
     expect(cogniReadiness({ pkg, now: NOW, cogniPricing: PRICE, wsztpOffer: OFFER, bookings: b }).issues.join()).toContain('1 confirmed WSZTP 2027 booking(s) without a known turnus')
   })
+  it('a SUSPENDED Wix Email Marketing account is an ALARM (2026-12-02)', () => {
+    const r = cogniReadiness({ pkg, now: NOW, cogniPricing: PRICE, wsztpOffer: OFFER, bookings: new Map(), account: { status: 'SUSPENDED' } })
+    expect(r.ok).toBe(false)
+    expect(r.issues[0]).toContain('Wix Email Marketing account is SUSPENDED')
+  })
   it('an unconfirmed Cogni price is not an alarm (the fallback goes out), it is said as info', () => {
     const r = cogniReadiness({ pkg, now: NOW, cogniPricing: { priceVerified: false, error: 'x' }, wsztpOffer: OFFER, bookings: new Map() })
     expect(r.ok).toBe(true)
@@ -40,7 +45,7 @@ describe('status and results', () => {
       ledgerCounts: async () => ({ rows: 1301, uniqueContacts: 1301, duplicates: 0, byStatus: { accepted: 1301 } }),
       wsztpPayments: async () => ({ bookings: 2, deposits: 2, full: 0, paid: 2500 }),
     }
-    const wix = { getCampaign: async () => ({ visibilityStatus: 'PUBLISHED', distributionStatus: 'SCHEDULED', mailsSent: null, delivered: null }) }
+    const wix = { accountDetails: async () => ({ status: 'ACTIVE' }), getCampaign: async () => ({ visibilityStatus: 'PUBLISHED', distributionStatus: 'SCHEDULED', mailsSent: null, delivered: null }) }
     const s = await cogniStatus({ pkg, wix: wix as never, db: db as never, reads: { cogniPricing: PRICE, wsztpOffer: OFFER, bookings: new Map() }, now: NOW })
     expect(s.slots[0].campaigns[0]).toMatchObject({ published: true, distribution: 'SCHEDULED', sent: null, delivered: null })
     const t = statusText(s)

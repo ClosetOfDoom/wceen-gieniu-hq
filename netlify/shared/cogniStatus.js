@@ -11,7 +11,7 @@ import { cogniReadiness } from './cogniReadiness.js'
 const nd = (why) => ({ value: null, noData: why })
 
 export async function cogniStatus({ pkg, wix, db, reads, now = new Date() }) {
-  const account = await wix.accountDetails().catch((e) => ({ status: 'UNREADABLE ' + e.message }))
+  const account = await (typeof wix.accountDetails === 'function' ? wix.accountDetails() : Promise.reject(new Error('no account read'))).catch((e) => ({ status: 'UNREADABLE ' + e.message }))
   const readiness = cogniReadiness({ pkg, now, ...reads, account })
   const runs = await db.slotRuns(20)
   const slots = []
