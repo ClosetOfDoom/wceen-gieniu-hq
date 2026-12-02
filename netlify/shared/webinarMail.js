@@ -8,6 +8,7 @@
 //   → publish with sendAt 07:00. A DRY_RUN does everything except the claim, the create and the publish.
 
 import { WEBINAR_MAIL_CONFIG } from './webinarMailConfig.js'
+import { audienceFrom, testAudienceFor } from './marketingAudience.js'
 import { LOG_STATUS, isProductionSend } from './webinarMailStatus.js'
 
 export const SLOT_NAMES = Object.freeze(['tuesday', 'thursday'])
@@ -263,8 +264,9 @@ export async function resolveProductionAudience(wix, config = WEBINAR_MAIL_CONFI
   const problems = selectionProblems(config)
   if (problems.length) throw new Error(`BEZPIECZNIK PRODUKCJI: ${problems.join('; ')}`)
   if (typeof wix?.listEmailSubscriberIds !== 'function') throw new Error('klient Wix nie umie pobrać subskrybentów')
-  const { ids, total } = await wix.listEmailSubscriberIds()
-  const audience = Object.freeze({ contactIds: Object.freeze([...ids]) })
+  const { ids, total, proof } = await wix.listEmailSubscriberIds()
+  // The shared filter (marketingAudience.js): SUBSCRIBED + VALID per contact; the Wix client publishes nothing else.
+  const audience = audienceFrom(proof, ids)
   RESOLVED.add(audience)
   return { audience, count: ids.length, total, name: config.audience.name }
 }
@@ -319,7 +321,7 @@ export async function recipientsBaseline(store, config = WEBINAR_MAIL_CONFIG) {
 
 /** The only audience a test may have: exactly the one test contact, nothing else. */
 export function testAudience(config = WEBINAR_MAIL_CONFIG) {
-  return Object.freeze({ contactIds: Object.freeze([config.testContactId]) })
+  return testAudienceFor(config.testContactId, config)
 }
 
 /**

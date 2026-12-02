@@ -21,6 +21,8 @@
 
 const BASE = 'https://www.wixapis.com'
 /** The e-mail subscribers (WEBINAR_MAIL_CONFIG.audience.contactsFilter; a test asserts both are the same). */
+import { assertSendable, screenContacts } from './marketingAudience.js'
+
 const SUBSCRIBED_FILTER = Object.freeze({ 'primaryEmail.subscriptionStatus': 'SUBSCRIBED', 'primaryEmail.deliverabilityStatus': 'VALID' })
 export { SUBSCRIBED_FILTER }
 
@@ -91,6 +93,8 @@ export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
       if (keys.some((k) => k !== 'contactIds') || !Array.isArray(audience?.contactIds) || audience.contactIds.length === 0) {
         throw new Error(`BEZPIECZNIK ODBIORCÓW: publikacja tylko z contactIds (odrzucono: ${keys.join(', ') || 'brak odbiorców'})`)
       }
+      // The shared recipient filter (marketingAudience.js): only a list built by it can be published — any path.
+      assertSendable(audience)
       const options = { emailSubject: subject, sendAt, contactIds: [...audience.contactIds] }
       return call('POST', `/email-marketing/v1/campaigns/${campaignId}/publish`, { emailDistributionOptions: options })
     },
@@ -110,6 +114,7 @@ export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
      */
     async listEmailSubscriberIds() {
       const ids = new Set()
+      const seen = []
       let total = null
       for (let offset = 0, page = 0; page < 50; page++) {
         const j = await call('POST', '/contacts/v4/contacts/query', { query: { filter: SUBSCRIBED_FILTER, sort: [{ fieldName: 'createdDate', order: 'ASC' }], paging: { limit: 1000, offset }, fieldsets: ['BASIC'] } })
@@ -121,13 +126,17 @@ export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
           if (c.primaryEmail?.deliverabilityStatus !== 'VALID') throw new Error('Wix zwrócił kontakt z niedoręczalnym adresem w zapytaniu o subskrybentów')
           if (ids.has(c.id)) throw new Error('Wix zwrócił ten sam kontakt dwa razy w zapytaniu o subskrybentów')
           ids.add(c.id)
+          seen.push(c)
         }
         offset += contacts.length
         if (!meta.hasNext || contacts.length === 0) break
       }
       if (!Number.isInteger(total)) throw new Error('Wix nie podał liczby subskrybentów')
       if (ids.size !== total) throw new Error(`lista subskrybentów niepełna: ${ids.size} ID, Wix podaje ${total}`)
-      return { ids: [...ids], total }
+      // The shared filter screens every contact again; the proof (no addresses) lets audienceFrom build the list.
+      const { proof, skipped } = screenContacts(seen)
+      if (Object.keys(skipped).length) throw new Error(`wspólny filtr odrzucił kontakty z zapytania o subskrybentów: ${JSON.stringify(skipped)}`)
+      return { ids: [...ids], total, proof }
     },
 
     async getCampaign(campaignId) {

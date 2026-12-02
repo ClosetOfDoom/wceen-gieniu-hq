@@ -48,7 +48,7 @@ describe('the plan of a slot', () => {
     const cs = [contact([HOT]), contact([KONTO, HOT]), contact([HOT, GRANT]), contact([HOT], { subscriptionStatus: 'UNSUBSCRIBED' }), contact([HOT], { deliverabilityStatus: 'BOUNCED' }), contact([HOT], { deliverabilityStatus: 'SPAM_COMPLAINT' })]
     const p = planSlot({ pkg, router, slot: slot('C90_20261203_kickoff'), contacts: cs })
     expect(p.groups.map((g) => [g.profile_id, g.contactIds.length]).sort()).toEqual([['hot', 1], ['konto_bez_pro', 1]])
-    expect(p.skipped).toMatchObject({ STAFF_GRANT_EXCLUDED: 1, NO_CURRENT_SUBSCRIPTION: 1, DELIVERY_SUPPRESSION: 2 })
+    expect(p.skipped).toMatchObject({ STAFF_GRANT_EXCLUDED: 1, SUBSCRIPTION_UNSUBSCRIBED: 1, DELIVERABILITY_BOUNCED: 1, DELIVERABILITY_SPAM_COMPLAINT: 1 }) // the shared filter skips them before the router
     const g = p.groups[0]
     expect(g.from_name).toBe('Cogniś z Cogni')
     expect(g.html).toMatch(/<html/i)
@@ -58,8 +58,8 @@ describe('the plan of a slot', () => {
     const s = slot('C90_20261206_general') // Sunday 6.12 10:00
     const near = [{ at: '2026-12-06T08:00:00.000Z', audience: 'subscribed_valid' }] // 09:00 same morning
     expect(planSlot({ pkg, router, slot: s, contacts: [c], webinarSends: near }).skipped).toMatchObject({ MIN_12_HOURS: 1 })
-    const inactive = contact([HOT], { deliverabilityStatus: 'INACTIVE' }) // not in the webinar audience
-    expect(planSlot({ pkg, router, slot: s, contacts: [inactive], webinarSends: near }).groups).toHaveLength(1)
+    const inactive = contact([HOT], { deliverabilityStatus: 'INACTIVE' }) // the shared filter: only VALID (2026-12-02)
+    expect(planSlot({ pkg, router, slot: s, contacts: [inactive], webinarSends: near }).skipped).toMatchObject({ DELIVERABILITY_INACTIVE: 1 })
     const ledgerRows = ['2026-12-01T18:15:00Z', '2026-12-02T18:15:00Z', '2026-12-03T18:15:00Z', '2026-12-04T18:15:00Z'].map((at, i) => ({ identity: c.id, logical_id: `X${i}`, campaign_id: `X${i}`, stream: 'other', at, status: 'accepted' }))
     const webinar = [{ at: '2026-12-01T06:00:00.000Z', audience: 'subscribed_valid' }, { at: '2026-12-03T06:00:00.000Z', audience: 'subscribed_valid' }]
     expect(planSlot({ pkg, router, slot: s, contacts: [c], ledgerRows, webinarSends: webinar }).skipped).toMatchObject({ SIX_IN_SEVEN_LOCAL_DATES: 1 })
@@ -71,9 +71,9 @@ describe('the plan of a slot', () => {
     const p = planSlot({ pkg, router, slot: s, contacts: [c], ledgerRows: [{ identity: c.id, logical_id: s.logical_id, campaign_id: 'x', stream: 'cogni', at: '2026-12-03T18:15:00Z', status: 'accepted' }] })
     expect(p.groups).toEqual([])
   })
-  it('normalizes Wix contacts: labels, statuses, INACTIVE per config', () => {
+  it('normalizes Wix contacts: labels, statuses, anything but VALID suppressed', () => {
     const c = normalizeContact(contact([HOT], { deliverabilityStatus: 'INACTIVE' }) as never)
-    expect(c).toMatchObject({ emailMarketingStatus: 'SUBSCRIBED', labels: [HOT], suppressed: !COGNI_CONFIG.includeInactive, billing: { verified: false } })
+    expect(c).toMatchObject({ emailMarketingStatus: 'SUBSCRIBED', labels: [HOT], suppressed: true, billing: { verified: false } })
   })
 })
 

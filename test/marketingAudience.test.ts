@@ -1,0 +1,91 @@
+// The ONE recipient filter of every production marketing mail (Filip 2026-12-02). Regression of 1.12: a send to 6198
+// contacts incl. NOT_SET (no consent) and SUBSCRIBED + INACTIVE went past the webinar guard; the Wix account was
+// suspended the next day. Now only SUBSCRIBED + VALID passes, and the Wix client refuses any other list.
+import { describe, expect, it, vi } from 'vitest'
+import { marketingEligibility, screenContacts, audienceFrom, testAudienceFor, assertSendable } from '../netlify/shared/marketingAudience.js'
+import { createWixClient } from '../netlify/shared/webinarMailWix.js'
+import { resolveProductionAudience, testAudience } from '../netlify/shared/webinarMail.js'
+import { WEBINAR_MAIL_CONFIG } from '../netlify/shared/webinarMailConfig.js'
+import { loadCogniPackage, makeRouter, buildSlots, planSlot, executeSlot } from '../netlify/shared/cogniCampaign.js'
+
+let n = 0
+const c = (sub: string | undefined, del: string | undefined, over: Record<string, unknown> = {}) => ({
+  id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+  info: { labelKeys: { items: ['custom.pp-hot'] } },
+  primaryEmail: { email: `m${n}@example.test`, subscriptionStatus: sub, deliverabilityStatus: del },
+  ...over,
+})
+
+describe('who qualifies', () => {
+  it('only SUBSCRIBED + VALID; no consent, inactive, bounced, spam, no data → skipped', () => {
+    expect(marketingEligibility(c('SUBSCRIBED', 'VALID'))).toEqual({ ok: true })
+    expect(marketingEligibility(c('NOT_SET', 'VALID'))).toEqual({ ok: false, reason: 'SUBSCRIPTION_NOT_SET' }) // the 617/630 of 1.12
+    expect(marketingEligibility(c('SUBSCRIBED', 'INACTIVE'))).toEqual({ ok: false, reason: 'DELIVERABILITY_INACTIVE' }) // the ~3000 of 1.12
+    expect(marketingEligibility(c('UNSUBSCRIBED', 'VALID')).ok).toBe(false)
+    expect(marketingEligibility(c('PENDING', 'VALID')).ok).toBe(false)
+    expect(marketingEligibility(c('SUBSCRIBED', 'BOUNCED')).ok).toBe(false)
+    expect(marketingEligibility(c('SUBSCRIBED', 'SPAM_COMPLAINT')).ok).toBe(false)
+    expect(marketingEligibility(c('SUBSCRIBED', 'NOT_SET'))).toEqual({ ok: false, reason: 'DELIVERABILITY_NOT_SET' })
+    expect(marketingEligibility(c(undefined, undefined))).toEqual({ ok: false, reason: 'SUBSCRIPTION_NO_DATA' })
+    expect(marketingEligibility({ id: 'x', primaryEmail: { subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } })).toEqual({ ok: false, reason: 'NO_EMAIL' })
+  })
+  it('a label or a purchase never replaces the status (customer labels on a NOT_SET contact)', () => {
+    const buyer = c('NOT_SET', 'VALID', { info: { labelKeys: { items: ['custom.klienci', 'custom.pp-nabywcy'] } } })
+    expect(marketingEligibility(buyer).ok).toBe(false)
+  })
+  it('conflicting data: the same address unsubscribed on another contact → both skipped; primary e-mail mismatch → skipped', () => {
+    const a = c('SUBSCRIBED', 'VALID')
+    const b = c('UNSUBSCRIBED', 'VALID', { primaryEmail: { email: a.primaryEmail.email.toUpperCase(), subscriptionStatus: 'UNSUBSCRIBED', deliverabilityStatus: 'VALID' } })
+    const r = screenContacts([a, b])
+    expect(r.eligible).toEqual([])
+    expect(r.skipped).toMatchObject({ CONFLICTING_DUPLICATE_ADDRESS: 1, SUBSCRIPTION_UNSUBSCRIBED: 1 })
+    const m = c('SUBSCRIBED', 'VALID', { info: { emails: { items: [{ email: 'other@example.test', primary: true }] } } })
+    expect(marketingEligibility(m)).toEqual({ ok: false, reason: 'CONFLICTING_PRIMARY_EMAIL' })
+  })
+})
+
+describe('only a filtered list can be published', () => {
+  it('audienceFrom refuses an id that did not pass, and a list without proof', () => {
+    const ok = c('SUBSCRIBED', 'VALID'); const no = c('NOT_SET', 'VALID')
+    const { proof } = screenContacts([ok, no])
+    expect(() => audienceFrom(proof, [ok.id, no.id])).toThrow(/FILTR ODBIORCÓW/)
+    expect(() => audienceFrom({}, [ok.id])).toThrow(/brak dowodu/)
+    expect(assertSendable(audienceFrom(proof, [ok.id]))).toBe(true)
+  })
+  it('the Wix client itself refuses a hand-made contact list (the 1.12 path) before any request', async () => {
+    const fetchImpl = vi.fn()
+    const wix = createWixClient({ apiKey: 'k', siteId: 's', fetchImpl: fetchImpl as never })
+    await expect(wix.publishCampaign('c1', { subject: 's', sendAt: '2026-12-03T06:00:00Z', audience: { contactIds: ['00000000-0000-4000-8000-000000000001'] } })).rejects.toThrow(/FILTR ODBIORCÓW/)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+  it('a test goes only to the configured test contact', () => {
+    expect(assertSendable(testAudience(WEBINAR_MAIL_CONFIG))).toBe(true)
+    expect(() => testAudienceFor('00000000-0000-4000-8000-000000000999')).toThrow(/kontakt testowy/)
+  })
+  it('webinar automat / Stanley: the production audience comes from the filter (fails closed on a bad contact)', async () => {
+    const good = [c('SUBSCRIBED', 'VALID'), c('SUBSCRIBED', 'VALID')]
+    const { proof } = screenContacts(good)
+    const r = await resolveProductionAudience({ listEmailSubscriberIds: async () => ({ ids: good.map((x) => x.id), total: 2, proof }) } as never)
+    expect(assertSendable(r.audience)).toBe(true)
+    await expect(resolveProductionAudience({ listEmailSubscriberIds: async () => ({ ids: [...good.map((x) => x.id), c('NOT_SET', 'VALID').id], total: 3, proof }) } as never)).rejects.toThrow(/FILTR ODBIORCÓW/)
+  })
+  it('Cogni: NOT_SET and INACTIVE never reach a campaign, and the published list passes the Wix client guard', async () => {
+    const pkg = await loadCogniPackage()
+    const router = makeRouter(pkg)
+    const slot = buildSlots(pkg).find((s) => s.logical_id === 'C90_20261203_kickoff')!
+    const contacts = [c('SUBSCRIBED', 'VALID'), c('NOT_SET', 'VALID'), c('SUBSCRIBED', 'INACTIVE'), c('SUBSCRIBED', 'NOT_SET')]
+    const plan = planSlot({ pkg, router, slot, contacts })
+    expect(plan.groups.flatMap((g: { contactIds: string[] }) => g.contactIds)).toEqual([contacts[0].id])
+    expect(plan.skipped).toMatchObject({ SUBSCRIPTION_NOT_SET: 1, DELIVERABILITY_INACTIVE: 1, DELIVERABILITY_NOT_SET: 1 })
+    const published: unknown[] = []
+    const wix = {
+      getSenderName: async () => 'Cogniś z Cogni', getSenderDetails: async () => ({ fromName: 'Cogniś z Cogni' }), setSenderName: async () => {}, listRecentCampaigns: async () => [],
+      createCampaign: async () => 'camp-1', publishCampaign: async (_id: string, o: { audience: unknown }) => { assertSendable(o.audience); published.push(o.audience) }, getCampaign: async () => null,
+    }
+    const rows = new Set<string>()
+    const ledger = { claimSlot: async () => true, finishSlot: async () => {}, mark: async () => {}, reserve: async (rs: Array<{ identity: string }>) => rs.filter((r) => !rows.has(r.identity) && rows.add(r.identity)).map((r) => r.identity) }
+    const r = await executeSlot({ plan, deps: { wix: wix as never, ledger: ledger as never } })
+    expect(r.status).toBe('published')
+    expect(published).toHaveLength(1)
+  })
+})

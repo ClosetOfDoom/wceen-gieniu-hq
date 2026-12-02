@@ -12,6 +12,7 @@ import {
 import { WEBINAR_MAIL_CONFIG as CFG } from '../../../netlify/shared/webinarMailConfig.js'
 import { createMemoryStore } from '../../../netlify/shared/webinarMailStore.js'
 import { createWixClient, SUBSCRIBED_FILTER } from '../../../netlify/shared/webinarMailWix.js'
+import { screenContacts } from '../../../netlify/shared/marketingAudience.js'
 import { adminAction, adminStatus, healthSummary, nextPlannedSend } from '../../../netlify/shared/webinarMailAdmin.js'
 import {
   importTemplate, unwrapTrackingLink, stripWixInjection, replaceWebinarLinks, classifySlot, removeOwnUnsubscribeLinks,
@@ -47,7 +48,8 @@ function fakeWix(over: Partial<WixLike> = {}) {
     getCampaign: async (id) => ({ campaignId: id, distributionStatus: 'SCHEDULED', visibilityStatus: 'PUBLISHED', datePublished: null, mailsSent: null, delivered: null }),
     deleteCampaign: async () => undefined,
     campaignStats: async () => ({}),
-    listEmailSubscriberIds: async () => ({ ids: [...SUBSCRIBERS], total: SUBSCRIBERS.length }),
+    // as the real client: every contact screened by the shared filter (marketingAudience.js), the proof travels with the ids
+    listEmailSubscriberIds: async () => ({ ids: [...SUBSCRIBERS], total: SUBSCRIBERS.length, proof: screenContacts(SUBSCRIBERS.map((id, i) => ({ id, primaryEmail: { email: `s${i}@example.test`, subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }))).proof }),
     countEmailSubscribers: async () => SUBSCRIBERS.length,
     ...over,
   }
@@ -678,13 +680,13 @@ describe('Wix client payloads', () => {
 
   it('subscriber query: filter SUBSCRIBED, all pages, every contact re-checked, count must equal the Wix total', async () => {
     const pages = [
-      { contacts: [{ id: 'a', primaryEmail: { subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }, { id: 'b', primaryEmail: { subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }], pagingMetadata: { total: 3, hasNext: true } },
-      { contacts: [{ id: 'c', primaryEmail: { subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }], pagingMetadata: { total: 3, hasNext: false } },
+      { contacts: [{ id: 'a', primaryEmail: { email: 'a@example.test', subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }, { id: 'b', primaryEmail: { email: 'b@example.test', subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }], pagingMetadata: { total: 3, hasNext: true } },
+      { contacts: [{ id: 'c', primaryEmail: { email: 'c@example.test', subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }], pagingMetadata: { total: 3, hasNext: false } },
     ]
     const bodies: Record<string, any>[] = []
     const mk = (pg: typeof pages) => (async (_u: string, init: RequestInit) => { bodies.push(JSON.parse(String(init.body))); return new Response(JSON.stringify(pg[bodies.length - 1] ?? pg[pg.length - 1]), { status: 200 }) }) as unknown as typeof fetch
     const ok = createWixClient({ apiKey: 'k', siteId: 's', fetchImpl: mk(pages) })
-    expect(await ok.listEmailSubscriberIds!()).toEqual({ ids: ['a', 'b', 'c'], total: 3 })
+    expect(await ok.listEmailSubscriberIds!()).toMatchObject({ ids: ['a', 'b', 'c'], total: 3 })
     expect(bodies[0].query.filter).toEqual({ 'primaryEmail.subscriptionStatus': 'SUBSCRIBED', 'primaryEmail.deliverabilityStatus': 'VALID' })
     expect(bodies[1].query.paging.offset).toBe(2)
     expect(SUBSCRIBED_FILTER).toEqual(CFG.audience.contactsFilter)
@@ -697,7 +699,7 @@ describe('Wix client payloads', () => {
       await expect(undeliverable.listEmailSubscriberIds!()).rejects.toThrow(/niedoręczalnym/)
     }
     bodies.length = 0
-    const short = createWixClient({ apiKey: 'k', siteId: 's', fetchImpl: mk([{ contacts: [{ id: 'a', primaryEmail: { subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }], pagingMetadata: { total: 5854, hasNext: false } }] as never) })
+    const short = createWixClient({ apiKey: 'k', siteId: 's', fetchImpl: mk([{ contacts: [{ id: 'a', primaryEmail: { email: 'x@example.test', subscriptionStatus: 'SUBSCRIBED', deliverabilityStatus: 'VALID' } }], pagingMetadata: { total: 5854, hasNext: false } }] as never) })
     await expect(short.listEmailSubscriberIds!()).rejects.toThrow(/niepełna/)
   })
 

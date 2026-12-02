@@ -13,6 +13,7 @@
 // Archived (SUPERSEDED_DO_NOT_SEND) records are never loaded into a slot; the router also rejects them.
 
 import { readFile } from 'node:fs/promises'
+import { audienceFrom, screenContacts } from './marketingAudience.js'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
@@ -83,7 +84,7 @@ export function normalizeContact(c, config = COGNI_CONFIG, bookings = null) {
     labels: c.info?.labelKeys?.items ?? [],
     hardBounced: del === 'BOUNCED',
     spamComplaint: del === 'SPAM_COMPLAINT',
-    suppressed: !config.includeInactive && del === 'INACTIVE',
+    suppressed: del !== 'VALID', // the shared filter (marketingAudience.js) has already left these out
     deliverability: del ?? null,
     billing: { verified: false },
     booking: bookings?.get(String(pe.email ?? '').trim().toLowerCase()) ?? { verified: false },
@@ -163,7 +164,12 @@ export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinar
   const skip = (reason) => { skipped[reason] = (skipped[reason] ?? 0) + 1 }
   let eligible = 0
 
-  for (const raw of contacts) {
+  // The shared recipient filter first (Filip 2026-12-02): SUBSCRIBED + VALID, conflicting duplicates out. Labels,
+  // purchases or the router never let a contact past it.
+  const screen = screenContacts(contacts)
+  for (const [reason, n] of Object.entries(screen.skipped)) skipped[reason] = (skipped[reason] ?? 0) + n
+
+  for (const raw of screen.eligible) {
     const c = normalizeContact(raw, config, bookings)
     const route = router.routeContact(c, registry, evalAt)
     if (!route.profile) { skip(route.reason); continue }
@@ -191,7 +197,7 @@ export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinar
     g.contactIds.push(c.canonicalId)
     groups.set(key, g)
   }
-  return { logical_id: slot.logical_id, sendAt, groups: [...groups.values()], routed, skipped, eligible }
+  return { logical_id: slot.logical_id, sendAt, groups: [...groups.values()], routed, skipped, eligible, proof: screen.proof }
 }
 
 // ── the ledger (Supabase REST, service role) ────────────────────────────────
@@ -258,7 +264,7 @@ export async function executeSlot({ plan, deps, config = COGNI_CONFIG }) {
       const sender = await ensureSenderName(wix, g.from_name)
       if (!sender.ok) throw new Error(`sender name not set: ${sender.error ?? 'read-back mismatch'}`)
       campaignId = await wix.createCampaign({ subject: g.subject, preheader: g.preheader, html: g.html })
-      await wix.publishCampaign(campaignId, { subject: g.subject, sendAt: plan.sendAt, audience: { contactIds: reserved } })
+      await wix.publishCampaign(campaignId, { subject: g.subject, sendAt: plan.sendAt, audience: audienceFrom(plan.proof, reserved) })
       await ledger.mark(g.logical_id, g.campaign_id, g.variant, 'in_flight', { status: 'accepted', wix_campaign_id: campaignId })
       results.push({ key: g.key, status: 'accepted', wixCampaignId: campaignId, recipients: reserved.length, subject: g.subject, from: g.from_name })
     } catch (e) {

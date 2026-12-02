@@ -1,0 +1,97 @@
+// marketingAudience.js — the ONE recipient filter of every production marketing mail (Cogni, webinars, Stanley's manual
+// sends, retries, queues). Filip 2026-12-02: a concrete address qualifies only with a current, unambiguous
+// subscriptionStatus SUBSCRIBED and no deliverability block. No data, UNKNOWN or conflicting data → skipped.
+// A label, a purchase or the contact merely existing never replaces the subscription status; consents are never changed
+// here to make a contact pass.
+//
+// Deliverability: only VALID passes. BOUNCED and SPAM_COMPLAINT are blocks; NOT_SET is "no data"; INACTIVE is Wix's own
+// deliverability flag for an address that got ≥5 campaigns and opened / clicked none of them — Wix "strongly advises
+// removing" these before a campaign (Help Center, Email Marketing contact statuses). It is NOT an unsubscribe and not
+// the label KLIENT-NIEAKTYWNY: those contacts stay subscribed, they are only not mailed while Wix flags them.
+//
+// Why a module of its own (2026-12-02): on 1.12 a one-off send went to 6198 contacts incl. 617/630 NOT_SET (no
+// marketing consent) and ~3000 SUBSCRIBED+INACTIVE through a path that skipped the webinar guard; the Wix account was
+// suspended the next day. Now the Wix client itself refuses to publish to any contact list that this module did not
+// build (assertSendable in webinarMailWix.publishCampaign), so no path — automat, Stanley, a retry or a script that
+// uses the client — can send to a list that did not pass this filter.
+
+import { WEBINAR_MAIL_CONFIG } from './webinarMailConfig.js'
+
+/** Why a contact does / does not qualify. → { ok: true } | { ok: false, reason } */
+export function marketingEligibility(contact) {
+  const pe = contact?.primaryEmail ?? {}
+  const email = String(pe.email ?? '').trim()
+  if (!contact?.id) return { ok: false, reason: 'NO_CONTACT_ID' }
+  if (!email || !email.includes('@')) return { ok: false, reason: 'NO_EMAIL' }
+  if (pe.subscriptionStatus !== 'SUBSCRIBED') return { ok: false, reason: `SUBSCRIPTION_${pe.subscriptionStatus ?? 'NO_DATA'}` }
+  if (pe.deliverabilityStatus !== 'VALID') return { ok: false, reason: `DELIVERABILITY_${pe.deliverabilityStatus ?? 'NO_DATA'}` }
+  // The primary e-mail in the contact's own e-mail list must be the same address (otherwise the data contradict).
+  const items = contact.info?.emails?.items
+  if (Array.isArray(items) && items.length) {
+    const primary = items.find((i) => i.primary) ?? null
+    if (primary && String(primary.email ?? '').trim().toLowerCase() !== email.toLowerCase()) return { ok: false, reason: 'CONFLICTING_PRIMARY_EMAIL' }
+  }
+  return { ok: true }
+}
+
+const PROOFS = new WeakMap() // proof → Set of eligible contact ids
+const SENDABLE = new WeakSet() // audiences built by audienceFrom / testAudienceFor
+
+/**
+ * Screens contacts. The same address on several contacts must qualify on ALL of them (one unsubscribed or bounced copy
+ * = conflicting data → every copy is skipped). → { eligible: contact[], skipped: { reason: n }, proof }
+ * `proof` is opaque: audienceFrom(proof, ids) accepts only ids that passed here.
+ */
+export function screenContacts(contacts) {
+  const verdict = new Map()
+  const byEmail = new Map()
+  for (const c of contacts ?? []) {
+    const v = marketingEligibility(c)
+    verdict.set(c, v)
+    const e = String(c?.primaryEmail?.email ?? '').trim().toLowerCase()
+    if (e) byEmail.set(e, [...(byEmail.get(e) ?? []), c])
+  }
+  for (const list of byEmail.values()) {
+    if (list.length > 1 && list.some((c) => !verdict.get(c).ok)) for (const c of list) if (verdict.get(c).ok) verdict.set(c, { ok: false, reason: 'CONFLICTING_DUPLICATE_ADDRESS' })
+  }
+  const eligible = []
+  const skipped = {}
+  const seen = new Set()
+  for (const [c, v] of verdict) {
+    if (!v.ok) { skipped[v.reason] = (skipped[v.reason] ?? 0) + 1; continue }
+    if (seen.has(c.id)) { skipped.DUPLICATE_CONTACT = (skipped.DUPLICATE_CONTACT ?? 0) + 1; continue }
+    seen.add(c.id)
+    eligible.push(c)
+  }
+  const proof = Object.freeze({ eligibleCount: eligible.length })
+  PROOFS.set(proof, seen)
+  return { eligible, skipped, proof }
+}
+
+/** A production audience { contactIds } — every id must have passed screenContacts (the given proof). */
+export function audienceFrom(proof, ids) {
+  const ok = PROOFS.get(proof)
+  if (!ok) throw new Error('FILTR ODBIORCÓW: lista nie przeszła wspólnego filtra (brak dowodu)')
+  const list = [...(ids ?? [])]
+  if (!list.length) throw new Error('FILTR ODBIORCÓW: brak odbiorców')
+  if (new Set(list).size !== list.length) throw new Error('FILTR ODBIORCÓW: powtórzony kontakt')
+  const bad = list.filter((id) => !ok.has(id))
+  if (bad.length) throw new Error(`FILTR ODBIORCÓW: ${bad.length} kontakt(ów) bez SUBSCRIBED + VALID`)
+  const audience = Object.freeze({ contactIds: Object.freeze(list) })
+  SENDABLE.add(audience)
+  return audience
+}
+
+/** The only non-production audience: exactly the configured test contact (Filip's test inbox). */
+export function testAudienceFor(contactId, config = WEBINAR_MAIL_CONFIG) {
+  if (!config?.testContactId || contactId !== config.testContactId) throw new Error('FILTR ODBIORCÓW: test tylko na skonfigurowany kontakt testowy')
+  const audience = Object.freeze({ contactIds: Object.freeze([contactId]) })
+  SENDABLE.add(audience)
+  return audience
+}
+
+/** Hard stop in the Wix client: publishing is possible only to an audience built above. */
+export function assertSendable(audience) {
+  if (!SENDABLE.has(audience)) throw new Error('FILTR ODBIORCÓW: publikacja odrzucona — lista odbiorców nie pochodzi ze wspólnego filtra (SUBSCRIBED + VALID)')
+  return true
+}

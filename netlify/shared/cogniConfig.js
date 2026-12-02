@@ -30,11 +30,7 @@ export const COGNI_CONFIG = Object.freeze({
   }),
   /** Publish window before the effective send time (Wix needs sendAt ≥ 30 min ahead). */
   publishWindowMinutes: Object.freeze({ earliest: 60, latest: 32 }),
-  /**
-   * Audience, per the package: currently SUBSCRIBED, minus hard bounces and spam complaints. Wix's "INACTIVE"
-   * (no recent opens) is not a block in the package; set false to leave those contacts out.
-   */
-  includeInactive: true,
+  // Audience: the shared filter in marketingAudience.js (SUBSCRIBED + VALID only; Filip 2026-12-02). No switch here.
   /** Live offer checks. Nothing is set true without a fresh read; unset → the router picks the complete fallback. */
   live: Object.freeze({}),
 })
