@@ -108,3 +108,21 @@ describe('no internal metadata reaches the inbox (test 2026-12-02)', () => {
     }
   })
 })
+
+describe('the Wix client strips internal comments on every path (events, webinars, Stanley)', () => {
+  it('STANLEY_META and COGNI_AGENT_META never reach Wix; conditional comments do', async () => {
+    const bodies: string[] = []
+    const fetchImpl = vi.fn(async (_u: string, init: RequestInit) => { bodies.push(String(init.body)); return new Response(JSON.stringify({ campaign: { campaignId: 'c1' } }), { status: 200 }) })
+    const wix = createWixClient({ apiKey: 'k', siteId: 's', fetchImpl: fetchImpl as never })
+    await wix.createCampaign({ subject: 's', html: '<!-- STANLEY_META {"a":1} --><!-- STANLEY: zachowaj --><!-- COGNI_AGENT_META {} --><!--[if mso]><v:roundrect>x</v:roundrect><![endif]--><!--[if !mso]><!--><a href="u">b</a><!--<![endif]-->' })
+    const sent = JSON.parse(JSON.parse(bodies[0]).composer.composerDataJson).html
+    expect(sent).not.toMatch(/_META|STANLEY:/)
+    expect(sent).toBe('<!--[if mso]><v:roundrect>x</v:roundrect><![endif]--><!--[if !mso]><!--><a href="u">b</a><!--<![endif]-->')
+  })
+  it('a marker outside a comment fails closed (no campaign is created)', async () => {
+    const fetchImpl = vi.fn()
+    const wix = createWixClient({ apiKey: 'k', siteId: 's', fetchImpl: fetchImpl as never })
+    await expect(wix.createCampaign({ subject: 's', html: '<p>STANLEY_META leaked</p>' })).rejects.toThrow(/wewnętrzny znacznik/)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+})

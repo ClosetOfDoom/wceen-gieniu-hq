@@ -60,7 +60,7 @@ describe('the plan of a slot', () => {
     expect(planSlot({ pkg, router, slot: s, contacts: [c], webinarSends: near }).skipped).toMatchObject({ MIN_12_HOURS: 1 })
     const inactive = contact([HOT], { deliverabilityStatus: 'INACTIVE' }) // the shared filter: only VALID (2026-12-02)
     expect(planSlot({ pkg, router, slot: s, contacts: [inactive], webinarSends: near }).skipped).toMatchObject({ DELIVERABILITY_INACTIVE: 1 })
-    const ledgerRows = ['2026-12-01T18:15:00Z', '2026-12-02T18:15:00Z', '2026-12-03T18:15:00Z', '2026-12-04T18:15:00Z'].map((at, i) => ({ identity: c.id, logical_id: `X${i}`, campaign_id: `X${i}`, stream: 'other', at, status: 'accepted' }))
+    const ledgerRows = ['2026-12-01T18:15:00Z', '2026-12-02T18:15:00Z', '2026-12-03T18:15:00Z', '2026-12-04T18:15:00Z'].map((at, i) => ({ identity: c.id, logical_id: `X${i}`, campaign_id: `X${i}`, stream: 'webinar', at, status: 'accepted' }))
     const webinar = [{ at: '2026-12-01T06:00:00.000Z', audience: 'subscribed_valid' }, { at: '2026-12-03T06:00:00.000Z', audience: 'subscribed_valid' }]
     expect(planSlot({ pkg, router, slot: s, contacts: [c], ledgerRows, webinarSends: webinar }).skipped).toMatchObject({ SIX_IN_SEVEN_LOCAL_DATES: 1 })
     expect(planSlot({ pkg, router, slot: s, contacts: [c], ledgerRows: ledgerRows.slice(0, 3), webinarSends: webinar }).groups).toHaveLength(1)

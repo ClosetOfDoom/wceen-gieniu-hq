@@ -5,6 +5,8 @@
 // exactly its contacts, sendAt = the slot time. The slot and every contact|logical_id are reserved in Supabase first.
 
 import { loadCogniPackage, makeRouter, buildSlots, planSlot, fetchAllContacts, ledgerClient, executeSlot, liveForSlot } from '../shared/cogniCampaign.js'
+import { syncWixHistory } from '../shared/marketingHistory.js'
+import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
 import { readCogniPricing, readWsztpOffer, readWsztpBookings } from '../shared/cogniLive.js'
 import { COGNI_CONFIG } from '../shared/cogniConfig.js'
 import { createWixClient } from '../shared/webinarMailWix.js'
@@ -16,7 +18,16 @@ export default withStanleyAuthV2(async (req) => {
   if (!COGNI_CONFIG.enabled || process.env.COGNI_PAUSE === '1') return
   let logicalId = null
   try {
-    logicalId = (await req.json()).logical_id
+    const body = await req.json()
+    if (body.action === 'sync-history') {
+      const ledger = ledgerClient({ url: process.env.SUPABASE_URL, serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY })
+      const wix = createWixClient({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID })
+      const log = await createBlobStore().getLog()
+      const h = await syncWixHistory({ wix, ledger, since: new Date(Date.now() - 8 * 86400000).toISOString(), webinarCampaignIds: log.filter((e) => isProductionSend(e) && e.campaignId).map((e) => e.campaignId), testContactId: WEBINAR_MAIL_CONFIG.testContactId })
+      console.log('[cogni-dispatch-background] history sync', JSON.stringify({ recorded: h.recorded.map((r) => [r.id, r.stream, r.rows]), skipped: h.skipped.length }))
+      return
+    }
+    logicalId = body.logical_id
     const pkg = await loadCogniPackage()
     const slot = buildSlots(pkg).find((s) => s.logical_id === logicalId)
     if (!slot) throw new Error(`no active slot ${logicalId}`)
@@ -30,17 +41,24 @@ export default withStanleyAuthV2(async (req) => {
     const account = await wix.accountDetails().catch((e) => ({ status: 'ERROR ' + e.message }))
     if (account.status !== 'ACTIVE') throw new Error(`Wix Email Marketing account ${account.status}: slot ${logicalId} not claimed, retried by the next tick while in the window`)
     const since = new Date(Date.parse(slot.effective) - 8 * 86400000).toISOString()
-    const [contacts, ledgerRows, webinarLog, cogniPricing, wsztpOffer, bookings] = await Promise.all([
+    // One history (marketing_ledger): webinar sends (automat + Stanley) and hand-sent Wix campaigns are recorded per
+    // contact from what Wix actually sent, BEFORE the plan reads the ledger. A failed sync holds the slot (not claimed,
+    // retried by the next tick) — the limits are never judged on an incomplete history.
+    const webinarLog = await createBlobStore().getLog()
+    const webinarCampaignIds = webinarLog.filter((e) => isProductionSend(e) && e.campaignId).map((e) => e.campaignId)
+    const history = await syncWixHistory({ wix, ledger, since, webinarCampaignIds, testContactId: WEBINAR_MAIL_CONFIG.testContactId })
+    console.log('[cogni-dispatch-background] history', JSON.stringify({ recorded: history.recorded.map((r) => [r.id, r.stream, r.rows]), skipped: history.skipped.length }))
+    const [contacts, ledgerRows, cogniPricing, wsztpOffer, bookings] = await Promise.all([
       fetchAllContacts({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID }),
       ledger.rowsSince(since),
-      createBlobStore().getLog().catch(() => []),
       readCogniPricing(),
       readWsztpOffer(),
       readWsztpBookings({ url: process.env.SUPABASE_URL, serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY }).catch((e) => { console.error('[cogni-dispatch-background] bookings', e.message); return null }),
     ])
-    // Webinar mails (the automat and manual sends) to the e-mail subscribers, within the 7-date window and up to 13 h after.
+    // Webinar sends SCHEDULED but not yet sent (the ledger has only what Wix already sent): they still count for the
+    // 12-hour gap, for the contacts they will reach (the SUBSCRIBED + VALID audience of the webinar automat).
     const until = Date.parse(slot.effective) + 13 * 3600000
-    const webinarSends = webinarLog.filter((e) => isProductionSend(e) && e.sendAt && Date.parse(e.sendAt) >= Date.parse(since) && Date.parse(e.sendAt) <= until).map((e) => ({ at: e.sendAt, audience: 'subscribed_valid' }))
+    const webinarSends = webinarLog.filter((e) => isProductionSend(e) && e.sendAt && Date.parse(e.sendAt) > Date.now() && Date.parse(e.sendAt) <= until).map((e) => ({ at: e.sendAt, audience: 'subscribed_valid' }))
 
     const live = liveForSlot(slot, { cogniPricing, wsztpOffer })
     // WSZTP phase without the bookings read: confirmed participants cannot be told apart from buyers — hold the slot.

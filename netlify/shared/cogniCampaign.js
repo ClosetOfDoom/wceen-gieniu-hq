@@ -14,6 +14,8 @@
 
 import { readFile } from 'node:fs/promises'
 import { audienceFrom, screenContacts } from './marketingAudience.js'
+import { stripInternalComments } from './htmlSanitize.js'
+import { LIMIT_STREAMS } from './marketingHistory.js'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
@@ -136,9 +138,7 @@ export async function fetchAllContacts({ apiKey, siteId, fetchImpl = fetch }) {
  * notes such as "WIX: pozostaw natywny…"). They reached the inbox in the 2026-12-02 test: removed before a campaign is
  * created. Outlook conditional comments (<!--[if …]>, <!--<![endif]-->) stay — the button for Outlook depends on them.
  */
-export function stripInternalComments(html) {
-  return String(html ?? '').replace(/<!--(?!\[if|<!|>)[\s\S]*?-->(\r?\n)?/g, '')
-}
+export { stripInternalComments } from './htmlSanitize.js'
 
 
 const BLOCKING = new Set(['accepted', 'in_flight', 'unknown'])
@@ -163,6 +163,8 @@ export function planSlot({ pkg, router, slot, contacts, ledgerRows = [], webinar
   const byIdentity = new Map()
   for (const r of ledgerRows) {
     if (!BLOCKING.has(r.status)) continue
+    // Only Cogni and webinar sends count in the limits (marketingHistory.js); wix_other is recorded, not counted.
+    if (!LIMIT_STREAMS.has(r.stream)) continue
     const list = byIdentity.get(r.identity) ?? []
     list.push(r)
     byIdentity.set(r.identity, list)
@@ -247,6 +249,11 @@ export function ledgerClient({ url, serviceKey, fetchImpl = fetch }) {
         got.push(...r.map((x) => x.identity))
       }
       return got
+    },
+    /** Is any row of this Wix campaign in the ledger (a recorded send, or a Cogni campaign)? */
+    async hasWixCampaign(wixCampaignId) {
+      const rows = await call(`marketing_ledger?select=identity&wix_campaign_id=eq.${encodeURIComponent(wixCampaignId)}&limit=1`)
+      return rows.length > 0
     },
     async mark(logicalId, campaignId, variant, fromStatus, patch) {
       await call(`marketing_ledger?logical_id=eq.${encodeURIComponent(logicalId)}&campaign_id=eq.${encodeURIComponent(campaignId)}&variant=eq.${variant}&status=eq.${fromStatus}`, { method: 'PATCH', body: JSON.stringify({ ...patch, updated_at: new Date().toISOString() }) })

@@ -22,6 +22,7 @@
 const BASE = 'https://www.wixapis.com'
 /** The e-mail subscribers (WEBINAR_MAIL_CONFIG.audience.contactsFilter; a test asserts both are the same). */
 import { assertSendable, screenContacts } from './marketingAudience.js'
+import { assertNoInternalMarkers, stripInternalComments } from './htmlSanitize.js'
 
 const SUBSCRIBED_FILTER = Object.freeze({ 'primaryEmail.subscriptionStatus': 'SUBSCRIBED', 'primaryEmail.deliverabilityStatus': 'VALID' })
 export { SUBSCRIBED_FILTER }
@@ -53,6 +54,37 @@ export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
       return { status: a.status, plan: a.package?.id, quota: a.package?.monthlyQuotaAllocation, usage: a.quotaPeriod?.quotaUsage }
     },
 
+    /** Published campaigns whose send time is at or after `since` (newest first, up to 200). */
+    async listPublishedCampaigns({ since }) {
+      const out = []
+      for (let offset = 0; offset < 200; offset += 100) {
+        const j = await call('GET', `/email-marketing/v1/campaigns?paging.limit=100&paging.offset=${offset}&visibilityStatuses=PUBLISHED`)
+        const list = j.campaigns ?? []
+        for (const c of list) {
+          const at = c.dateScheduled ?? c.publishingData?.datePublished ?? null
+          if (at && Date.parse(at) >= Date.parse(since)) out.push({ campaignId: c.campaignId, emailSubject: c.emailSubject ?? c.title ?? '', distributionStatus: c.distributionStatus, dateScheduled: c.dateScheduled ?? null, datePublished: c.publishingData?.datePublished ?? null })
+        }
+        if (list.length < 100) break
+      }
+      return out
+    },
+
+    /** Contact ids Wix actually sent a campaign to (activity SENT), all pages. */
+    async campaignRecipients(campaignId) {
+      const ids = []
+      let cursor = null
+      for (let page = 0; page < 60; page++) {
+        const q = new URLSearchParams({ activity: 'SENT', 'paging.limit': '1000' })
+        if (cursor) q.set('paging.cursor', cursor)
+        const j = await call('GET', `/email-marketing/v1/campaigns/${campaignId}/statistics/recipients?${q}`)
+        const rows = j.recipients ?? []
+        for (const r of rows) if (r.contactId) ids.push(r.contactId)
+        cursor = j.pagingMetadata?.cursors?.next
+        if (!cursor || !rows.length) return ids
+      }
+      throw new Error(`odbiorcy kampanii ${campaignId}: za dużo stron`)
+    },
+
     async listRecentCampaigns({ limit = 40 } = {}) {
       const j = await call('GET', `/email-marketing/v1/campaigns?paging.limit=${limit}&visibilityStatuses=PUBLISHED`)
       return (j.campaigns ?? []).map((c) => ({
@@ -69,7 +101,10 @@ export function createWixClient({ apiKey, siteId, fetchImpl = fetch } = {}) {
       return { html: j.html ?? '', emailSubject: j.emailSubject ?? '' }
     },
 
-    async createCampaign({ subject, preheader, html }) {
+    async createCampaign({ subject, preheader, html: rawHtml }) {
+      // No internal comment / metadata reaches an inbox, whatever path built the HTML (htmlSanitize.js).
+      const html = stripInternalComments(rawHtml)
+      assertNoInternalMarkers(html)
       const body = {
         // Wix wants an object here ({ value: 'HTML' }), not a bare string: a string gives HTTP 400 "Expected an object".
         campaignEditorType: { value: 'HTML' },

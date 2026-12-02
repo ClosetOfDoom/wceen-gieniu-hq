@@ -16,6 +16,7 @@ export const MIGRATION_FILES = [
   '20261121_meta_ads_daily_keep_attribution.sql',
   '20261201_meta_funnel_columns.sql',
   'add_funding_checks.sql',
+  'add_marketing_ledger_wix_campaign_index.sql',
   'add_meta_ads_daily_unique.sql',
   'add_meta_purchases_to_view.sql',
   'add_order_items_for_product_scoping.sql',
