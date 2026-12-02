@@ -9,9 +9,10 @@
 import { buildSlots, liveForSlot } from './cogniCampaign.js'
 import { COGNI_CONFIG } from './cogniConfig.js'
 
-export function cogniReadiness({ pkg, now = new Date(), cogniPricing, wsztpOffer, bookings, config = COGNI_CONFIG }) {
+export function cogniReadiness({ pkg, now = new Date(), cogniPricing, wsztpOffer, bookings, account = null, config = COGNI_CONFIG }) {
   const slots = buildSlots(pkg, config).filter((s) => Date.parse(s.effective) > now.getTime())
   const issues = []
+  if (account && account.status !== 'ACTIVE') issues.push(`Wix Email Marketing account is ${account.status}: no campaign can be created or sent (they fall back to draft at their send time) — the site owner must resolve it in the Wix dashboard`)
   const info = []
   const wsztp = slots.filter((s) => s.era_id === 'wsztp')
   if (wsztp.length) {

@@ -35,7 +35,8 @@ export async function realBriefDeps(env = process.env) {
       cogni: async (now) => {
         const [{ loadCogniPackage }, live, { cogniReadiness }] = await Promise.all([import('./cogniCampaign.js'), import('./cogniLive.js'), import('./cogniReadiness.js')])
         const [pkg, cogniPricing, wsztpOffer, bookings] = await Promise.all([loadCogniPackage(), live.readCogniPricing(), live.readWsztpOffer(), supabaseUrl && serviceKey ? live.readWsztpBookings({ url: supabaseUrl, serviceKey }).catch(() => null) : null])
-        return cogniReadiness({ pkg, now, cogniPricing, wsztpOffer, bookings })
+        const account = wix ? await wix.accountDetails().catch((e) => ({ status: 'UNREADABLE ' + e.message })) : null
+        return cogniReadiness({ pkg, now, cogniPricing, wsztpOffer, bookings, account })
       },
       // Inbox numbers for the brief (counts only). Not connected: the section says so.
       inbox: async () => {

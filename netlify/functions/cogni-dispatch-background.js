@@ -25,6 +25,10 @@ export default withStanleyAuthV2(async (req) => {
 
     const ledger = ledgerClient({ url: process.env.SUPABASE_URL, serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY })
     const wix = createWixClient({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID })
+    // Wix Email Marketing must be ACTIVE (2026-12-02 the account was SUSPENDED and every campaign fell back to draft at
+    // its send time). Not ACTIVE → the slot is NOT claimed, so the next tick inside the publish window tries again.
+    const account = await wix.accountDetails().catch((e) => ({ status: 'ERROR ' + e.message }))
+    if (account.status !== 'ACTIVE') throw new Error(`Wix Email Marketing account ${account.status}: slot ${logicalId} not claimed, retried by the next tick while in the window`)
     const since = new Date(Date.parse(slot.effective) - 8 * 86400000).toISOString()
     const [contacts, ledgerRows, webinarLog, cogniPricing, wsztpOffer, bookings] = await Promise.all([
       fetchAllContacts({ apiKey: process.env.WIX_API_KEY, siteId: process.env.WIX_SITE_ID }),
