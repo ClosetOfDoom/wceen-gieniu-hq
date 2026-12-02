@@ -40,7 +40,7 @@ for (const slot of slots) {
   console.log(`   skipped: ${sk}`)
   for (const g of plan.groups) for (const id of g.contactIds) {
     ledger.push({ identity: id, logical_id: g.logical_id, campaign_id: g.campaign_id, stream: 'cogni', at: plan.sendAt, status: 'accepted' })
-    const list = perContact.get(id) ?? []; list.push({ at: plan.sendAt, kind: 'cogni' }); perContact.set(id, list)
+    const list = perContact.get(id) ?? []; list.push({ at: plan.sendAt, kind: 'campaign' }); perContact.set(id, list)
   }
 }
 
@@ -57,7 +57,7 @@ for (const raw of contacts) {
   for (const x of list) {
     const end = ld(x.at); const start = new Date(Date.parse(`${end}T12:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10)
     const win = list.filter((y) => ld(y.at) >= start && ld(y.at) <= end)
-    if (win.length > 6 || win.filter((y) => y.kind === 'cogni').length > 4) { violations++; if (violations < 5) console.log('LIMIT', c.canonicalId, end, win.length) }
+    if (win.length > 6 || win.filter((y) => y.kind === 'campaign').length > 4) { violations++; if (violations < 5) console.log('LIMIT', c.canonicalId, end, win.length) }
   }
 }
 console.log(`\ncollision check (12 h apart, ≤6 in 7 local dates, ≤4 Cogni), webinar mails included: ${violations === 0 ? 'NO COLLISIONS' : violations + ' violations'}`)
