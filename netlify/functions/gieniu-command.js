@@ -15,8 +15,8 @@ import { isFinanceQuestion } from '../shared/financeIntent.js'
 import { isMailQueueQuestion, answerMailQueue } from '../shared/mailQueueAnswer.js'
 import { answerSubjectChange } from '../shared/mailSubjectChange.js'
 import { answerSend, isSendCommand } from '../shared/mailSend.js'
-import { isCampaignResultsQuestion, isCogniCampaignQuestion } from '../shared/campaignReport.js'
-import { mentionsCogni } from '../shared/productAliases.js'
+import { isCampaignResultsQuestion, isCogniCampaignQuestion, isLanguageAppCampaignQuestion } from '../shared/campaignReport.js'
+import { APP, APP_QUESTION, mentionsCogni, isAmbiguousAppQuestion, pendingAppAnswer } from '../shared/productAliases.js'
 import { webinarsPromptBlock } from '../shared/webinarFacts.js'
 import { loadTemplates } from '../shared/webinarMailTemplates.js'
 import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
@@ -2044,6 +2044,17 @@ const handlerImpl = async (event) => {
 
   const ctx = context ?? {}
 
+  // Which app? ("what about the mails promoting the app?" names neither Cogni nor the language app): ONE butler question, and
+  // the answer completes the earlier question. The pending question is read back from the chat history (the gateway keeps no
+  // state); the rest of the router then sees the question as if the app had been named. Aliases: productAliases.js.
+  let forcedApp = null
+  const earlyTurns = sanitizeHistory(ctx.history)
+  const answered = pendingAppAnswer(message, earlyTurns)
+  if (answered) { forcedApp = answered.app; message = `${answered.original} (${answered.app === APP.LANGUAGE ? 'Językozak AI language app' : 'Cogni app'})` }
+  else if (!isSendCommand(message) && isAmbiguousAppQuestion(message)) {
+    return success({ answerText: APP_QUESTION, speechText: APP_QUESTION, intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: [], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } })
+  }
+
   // Reel publication plan (questions, move / swap / pause / resume, and the "yes" / "no" that answers a preview):
   // Claude with tools over the Publisher API (/api/zewn) — the Publisher is the single source of truth, Stanley keeps no copy.
   // The browser sends the last few messages (context.history): the gateway itself is stateless, so this is the only
@@ -2069,7 +2080,8 @@ const handlerImpl = async (event) => {
     return res.ok && j.text ? j.text : `NO DATA: ${name} ${res.status} (${j.error ?? 'no answer'}), sir.`
   }
   const cogniStatusAsk = mentionsCogni(message) && /(status|raport|wynik|gotow|jak idzie|report|result|ready|readiness|alarm)/i.test(message)
-  if (!isSendCommand(message) && (isCogniCampaignQuestion(message) || cogniStatusAsk)) {
+  const cogniAsk = isCogniCampaignQuestion(message) || cogniStatusAsk || forcedApp === APP.COGNI
+  if (!isSendCommand(message) && forcedApp !== APP.LANGUAGE && cogniAsk) {
     const parts = [await siteFn('campaign-report', '?format=text&compare=1')]
     if (cogniStatusAsk) parts.push(await siteFn('cogni-status', '?format=text'))
     const text = parts.join('\n\n')
@@ -2103,6 +2115,12 @@ const handlerImpl = async (event) => {
     },
   }).catch((e) => ({ answerText: `NO DATA: subject change failed (${String(e?.message ?? e).slice(0, 160)}), sir.`, speechText: 'The subject change failed, sir.', intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: [], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } }))
   if (subjectTurn) return success(subjectTurn)
+
+  // The language app (Językozak AI): the campaign table by subject (there is no slot ledger for it).
+  if (!isSendCommand(message) && (isLanguageAppCampaignQuestion(message) || forcedApp === APP.LANGUAGE)) {
+    const text = await siteFn('campaign-report', '?format=text&app=language&compare=1')
+    return success({ answerText: text, speechText: text.split('\n')[0], intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: ['campaign-report'], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } })
+  }
 
   // Results of sent campaigns ("how did the emails go?", "jak poszły maile"): the same table, from the same source.
   if (isCampaignResultsQuestion(message)) {

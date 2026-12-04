@@ -21,7 +21,7 @@ const wix = (list = CAMPS) => ({
   campaignStats: async (ids: string[]) => Object.fromEntries(ids.map((i) => [i, STATS[i]])),
   
 })
-const deps = (extra = {}) => ({ wix: wix(), cogniIds: new Map([['c1', 'kickoff hot']]), cogniSubjects: new Set(['czy umiesz odpowiedzieć także od drugiej strony?']), ...extra })
+const deps = (extra = {}) => ({ wix: wix(), ledgerIds: new Map([['c1', 'kickoff hot']]), subjects: new Set(['czy umiesz odpowiedzieć także od drugiej strony?']), ...extra })
 
 describe('Cogni spellings (one dictionary)', () => {
   it.each(['what about the Cogni app', 'our application cognate', 'Cogniś z Cogni', 'kampanie na aplikację Cogni', 'kogni', 'cogni.center'])('"%s" is Cogni', (t) => expect(mentionsCogni(t)).toBe(true))
@@ -45,13 +45,13 @@ describe('campaignReport', () => {
     const r = await campaignReport({ deps: deps(), now: NOW })
     expect(r.rows.map((x: { campaignId: string }) => x.campaignId).sort()).toEqual(['c1', 'c2', 't1', 'w1'])
     const by = Object.fromEntries(r.rows.map((x: { campaignId: string }) => [x.campaignId, x]))
-    expect(by.c1).toMatchObject({ cogni: true, key: 'ledger', sent: 1010, delivered: 1000, opened: 100, clicked: 5, bounced: 10 })
-    expect(by.c2).toMatchObject({ cogni: true, key: 'subject' })
-    expect(by.w1).toMatchObject({ cogni: false, delivered: 5410 })
-    expect(by.t1).toMatchObject({ cogni: true, test: true })
-    expect(r.cogni).toMatchObject({ campaigns: 2, delivered: 1200, opened: 150, clicked: 9, bounced: 11 }) // the 1-recipient test is not in the totals
+    expect(by.c1).toMatchObject({ inApp: true, key: 'ledger', sent: 1010, delivered: 1000, opened: 100, clicked: 5, bounced: 10 })
+    expect(by.c2).toMatchObject({ inApp: true, key: 'subject' })
+    expect(by.w1).toMatchObject({ inApp: false, delivered: 5410 })
+    expect(by.t1).toMatchObject({ inApp: true, test: true })
+    expect(r.inApp).toMatchObject({ campaigns: 2, delivered: 1200, opened: 150, clicked: 9, bounced: 11 }) // the 1-recipient test is not in the totals
     expect(r.other).toMatchObject({ campaigns: 1, delivered: 5410 })
-    expect(r.tests).toEqual({ campaigns: 1, cogni: 1 })
+    expect(r.tests).toEqual({ campaigns: 1, inApp: 1 })
   })
 
   it('the text carries the figures, the key, and one sentence on sales; no template refusal', async () => {
@@ -66,7 +66,7 @@ describe('campaignReport', () => {
   })
 
   it('says so when the ledger cannot be read: the split is approximate', async () => {
-    const t = reportText(await campaignReport({ deps: deps({ cogniIds: new Map(), ledgerError: 'Supabase 500' }), now: NOW }))
+    const t = reportText(await campaignReport({ deps: deps({ ledgerIds: new Map(), ledgerError: 'Supabase 500' }), now: NOW }))
     expect(t).toMatch(/subject only \(the slot ledger could not be read: Supabase 500\) — the split is approximate/)
   })
 
@@ -77,7 +77,7 @@ describe('campaignReport', () => {
   })
 
   it('Cogni empty but other campaigns exist → not NO DATA, the Cogni block says none matched', async () => {
-    const t = reportText(await campaignReport({ deps: deps({ wix: wix([camp('w1', 'Webinar', '2026-12-03T16:07:42Z')]), cogniIds: new Map(), cogniSubjects: new Set() }), now: NOW }), { forComparison: true })
+    const t = reportText(await campaignReport({ deps: deps({ wix: wix([camp('w1', 'Webinar', '2026-12-03T16:07:42Z')]), ledgerIds: new Map(), subjects: new Set() }), now: NOW }), { forComparison: true })
     expect(t).not.toMatch(/^NO DATA/)
     expect(t).toMatch(/COGNI campaigns\n\| date[^\n]*\n\(none in this window\)/)
   })
