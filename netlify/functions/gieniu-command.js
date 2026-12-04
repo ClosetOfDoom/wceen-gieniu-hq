@@ -14,7 +14,9 @@ import { businessDay, businessToday, businessDaysAgo, businessWeekStart } from '
 import { isFinanceQuestion } from '../shared/financeIntent.js'
 import { isMailQueueQuestion, answerMailQueue } from '../shared/mailQueueAnswer.js'
 import { answerSubjectChange } from '../shared/mailSubjectChange.js'
-import { answerSend } from '../shared/mailSend.js'
+import { answerSend, isSendCommand } from '../shared/mailSend.js'
+import { isCampaignResultsQuestion, isCogniCampaignQuestion } from '../shared/campaignReport.js'
+import { mentionsCogni } from '../shared/productAliases.js'
 import { webinarsPromptBlock } from '../shared/webinarFacts.js'
 import { loadTemplates } from '../shared/webinarMailTemplates.js'
 import { WEBINAR_MAIL_CONFIG } from '../shared/webinarMailConfig.js'
@@ -2057,13 +2059,21 @@ const handlerImpl = async (event) => {
   }
   const automat = () => mailAdmin()
 
-  // Cogni campaign status / results ("jak idzie kampania Cogni?", "raport cogni"): from cogni-status, no model.
-  if (/\bcogni\w*/i.test(message) && /(status|raport|wynik|kampani|gotow|jak idzie|report|result|ready|campaign)/i.test(message)) {
+  // Cogni campaigns ("what about the email campaigns for the Cogni app?", any spelling: cogni / cognate / Cogniś) and the status of
+  // the Cogni plan ("jak idzie kampania Cogni?", "raport cogni"): the campaign table from campaign-report (Wix, printed by the
+  // server), plus cogni-status when the question is about readiness. No model. Spellings live in productAliases.js.
+  const siteFn = async (name, query) => {
     const base = process.env.URL || process.env.DEPLOY_PRIME_URL
-    const res = await fetch(`${base}/.netlify/functions/cogni-status?format=text`, { headers: { [TOKEN_HEADER]: process.env.STANLEY_ACCESS_TOKEN ?? '' } }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: e.message }) }))
+    const res = await fetch(`${base}/.netlify/functions/${name}${query}`, { headers: { [TOKEN_HEADER]: process.env.STANLEY_ACCESS_TOKEN ?? '' } }).catch((e) => ({ ok: false, status: 0, json: async () => ({ error: e.message }) }))
     const j = await res.json().catch(() => ({}))
-    const text = res.ok && j.text ? j.text : `NO DATA: cogni-status ${res.status} (${j.error ?? 'no answer'}), sir.`
-    return success({ answerText: text, speechText: text.split('\n')[0], intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: ['cogni-status'], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } })
+    return res.ok && j.text ? j.text : `NO DATA: ${name} ${res.status} (${j.error ?? 'no answer'}), sir.`
+  }
+  const cogniStatusAsk = mentionsCogni(message) && /(status|raport|wynik|gotow|jak idzie|report|result|ready|readiness|alarm)/i.test(message)
+  if (!isSendCommand(message) && (isCogniCampaignQuestion(message) || cogniStatusAsk)) {
+    const parts = [await siteFn('campaign-report', '?format=text&compare=1')]
+    if (cogniStatusAsk) parts.push(await siteFn('cogni-status', '?format=text'))
+    const text = parts.join('\n\n')
+    return success({ answerText: text, speechText: text.split('\n')[0], intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: ['campaign-report', ...(cogniStatusAsk ? ['cogni-status'] : [])], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } })
   }
   const earlyHistory = sanitizeHistory(ctx.history)
 
@@ -2093,6 +2103,12 @@ const handlerImpl = async (event) => {
     },
   }).catch((e) => ({ answerText: `NO DATA: subject change failed (${String(e?.message ?? e).slice(0, 160)}), sir.`, speechText: 'The subject change failed, sir.', intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: [], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } }))
   if (subjectTurn) return success(subjectTurn)
+
+  // Results of sent campaigns ("how did the emails go?", "jak poszły maile"): the same table, from the same source.
+  if (isCampaignResultsQuestion(message)) {
+    const text = await siteFn('campaign-report', '?format=text')
+    return success({ answerText: text, speechText: text.split('\n')[0], intent: 'webinar_mail', confidence: 1, language: 'en', dataSourcesUsed: ['campaign-report'], warnings: [], llmUsed: false, llm: { active: false, provider: null, used: false, model: null } })
+  }
 
   // Outgoing mails ("is a mail queued for 12:00?"): Wix campaigns + the webinar-mail automat, no model.
   if (isMailQueueQuestion(message)) {
