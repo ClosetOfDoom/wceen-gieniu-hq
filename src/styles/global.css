@@ -1507,3 +1507,16 @@ button:active, [role="button"]:active,
 @media (max-width: 420px) {
   .mobile-nav-label { font-size: 0.6rem; letter-spacing: 0; }
 }
+
+/* ── Mail panels (Maile webinarowe, Inbox): nothing may be wider than the screen ───────────────────────────────────
+   Long addresses, template file names and links have no break points, buttons carry long labels, and the queue card
+   asked for 340px: the whole panel grew past the viewport on a phone. */
+.mail-panel-wrap { min-width: 0; max-width: 100%; }
+.mail-panel { min-width: 0; max-width: 100%; }
+.mail-panel, .mail-panel > *, .mail-panel .card { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.mail-panel .btn-sm { max-width: 100%; white-space: normal; text-align: center; }
+.mail-panel select, .mail-panel input:not([type="checkbox"]) { max-width: 100%; min-width: 0; box-sizing: border-box; }
+.mail-panel .mail-queues > .card { flex: 1 1 280px; }
+.mail-panel .mail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mail-panel .mail-scroll-x { overflow-x: auto; max-width: 100%; }
+.mail-panel .mail-scroll-x table { overflow-wrap: normal; }

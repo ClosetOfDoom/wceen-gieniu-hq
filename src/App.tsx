@@ -2183,14 +2183,14 @@ export default function App() {
 
           {/* ── WEBINAR MAILS ─────────────────────────────────────── */}
           {section === 'webinar-mails' && (
-            <div className="panel-illuminate card">
+            <div className="panel-illuminate card mail-panel-wrap">
               <WebinarMailPanel />
             </div>
           )}
 
           {/* ── INBOX (Gmail triage, approved replies) ─────────────── */}
           {section === 'inbox' && (
-            <div className="panel-illuminate card">
+            <div className="panel-illuminate card mail-panel-wrap">
               <MailPanel />
             </div>
           )}

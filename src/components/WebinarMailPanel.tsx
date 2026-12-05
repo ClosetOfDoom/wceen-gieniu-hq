@@ -82,7 +82,7 @@ function QueueCard({ q, status, busy, onDryRun, onTest }: {
   const variants = status.config.slots[q.slot].variants
   const tone = q.empty ? 'var(--red)' : q.low ? 'var(--amber)' : 'var(--emerald)'
   return (
-    <div className="card" style={{ padding: 14, flex: '1 1 340px' }}>
+    <div className="card" style={{ padding: 14, flex: '1 1 280px', minWidth: 0 }}>
       <div className="section-title section-title-gold" style={{ marginBottom: 8 }}>{q.label} · {status.config.slots[q.slot].webinarTime}</div>
       <div style={{ ...MONO, fontSize: '0.76rem', lineHeight: 1.7 }}>
         <div style={{ color: tone }}>
@@ -97,7 +97,7 @@ function QueueCard({ q, status, busy, onDryRun, onTest }: {
           następny szablon: {q.next ? <>„{q.next.subject}”{q.next.warnings.length ? ` (${q.next.warnings.join(', ')})` : ''}</> : '—'}
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
+      <div className="mail-actions" style={{ margin: '10px 0' }}>
         <button className="btn-sm" disabled={busy} onClick={onDryRun}>Próba (DRY RUN)</button>
         <button className="btn-sm" disabled={busy || !q.next} onClick={onTest}>Wyślij test na {status.config.testRecipient}</button>
       </div>
@@ -168,7 +168,7 @@ export function WebinarMailPanel() {
   const togglePause = () => act(async () => { await setMailState({ pause: !state.pause }); await load() })
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className="mail-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="section-title section-title-gold">MAILE WEBINAROWE</div>
 
       <div style={{ ...MONO, fontSize: '0.76rem', lineHeight: 1.7, color: 'var(--muted2)' }}>
@@ -203,7 +203,7 @@ export function WebinarMailPanel() {
         )}
       </div>
 
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+      <div className="mail-queues" style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
         {status.queues.map((q) => (
           <QueueCard
             key={q.slot} q={q} status={status} busy={busy}
@@ -229,7 +229,7 @@ Ta sama ścieżka co produkcja (kampania w Wix), ale do jednego kontaktu. Mail w
         {production.length === 0 ? (
           <div style={{ ...MONO, fontSize: '0.76rem', color: 'var(--muted2)' }}>Żadna kampania nie poszła jeszcze przez Stanleya.</div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div className="mail-scroll-x">
             <table style={{ ...MONO, fontSize: '0.72rem', borderCollapse: 'collapse', width: '100%' }}>
               <thead><tr style={{ color: 'var(--muted2)', textAlign: 'left' }}>
                 <th style={{ padding: '4px 8px' }}>Data</th><th>Slot</th><th>Wariant</th><th>Status</th><th>Temat</th><th>CTR (Wix)</th><th>Rejestracje CM</th>
@@ -258,7 +258,7 @@ Ta sama ścieżka co produkcja (kampania w Wix), ale do jednego kontaktu. Mail w
           <div style={{ ...MONO, fontSize: '0.7rem', color: 'var(--muted2)', marginBottom: 6 }}>
             Publikacje „Wyślij test” tylko do {status.config.testRecipient}. Nie zużywają szablonu, nie liczą się do wariantów A/B ani CTR.
           </div>
-          <div style={{ overflowX: 'auto' }}>
+          <div className="mail-scroll-x">
             <table style={{ ...MONO, fontSize: '0.72rem', borderCollapse: 'collapse', width: '100%' }}>
               <thead><tr style={{ color: 'var(--muted2)', textAlign: 'left' }}>
                 <th style={{ padding: '4px 8px' }}>Data</th><th>Slot</th><th>Wariant</th><th>Status</th><th>Temat</th><th>Opublikowano</th>

@@ -160,7 +160,7 @@ export function MailPanel() {
   const c = triage?.counts
 
   return (
-    <div style={{ display: 'grid', gap: 12 }}>
+    <div className="mail-panel" style={{ display: 'grid', gap: 12, gridTemplateColumns: 'minmax(0, 1fr)' }}>
       <div className="section-title section-title-gold">Mail · access requests and replies</div>
       <div style={{ ...MONO, fontSize: '0.74rem', lineHeight: 1.7, color: 'var(--muted2)' }}>
         Stanley reads headers and the first lines only, never deletes anything, and answers a customer only after you press “Approve and send”.
