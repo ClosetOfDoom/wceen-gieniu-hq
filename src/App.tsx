@@ -746,7 +746,8 @@ function RightPanel({
 
 export default function App() {
   const { theme, toggleTheme } = useTheme()
-  const [section, setSection] = useState<NavSection>('command-center')
+  // ?section=inbox: the Google callback sends the browser back to the Mail tab.
+  const [section, setSection] = useState<NavSection>(() => (new URLSearchParams(window.location.search).get('section') === 'inbox' ? 'inbox' : 'command-center'))
   // Bumped after each answer so the "Dziś" list picks up tasks added or ticked in the Q&A.
   const [dayRefresh, setDayRefresh] = useState(0)
   // Failures of the automatic webinar mails (the function writes them to Blobs; the app only shows them).

@@ -88,3 +88,29 @@ describe('the sender question is answered first, from the per-webinar sender (20
     expect(r.answerText.split('\n')[0]).toMatch(/^No, sir: the Tuesday \(language webinar\) mail is set to go out from "Filip Dąbrowski", not "Marek Szurawski"\./)
   })
 })
+
+// Filip 2026-12-05: asked about upcoming scheduled mails, Stanley said nothing of the Cogni promotion: those slots are created in Wix
+// only 32–60 minutes before they go out, so the Wix list never shows them. The package schedule (up to 30 June 2027) is read too.
+describe('Cogni mails planned', () => {
+  const cogni = async () => ({
+    upcoming: [
+      { logical_id: 'C90_20261206_general', effective: '2026-12-06T10:00:00+01:00', from_name: 'Cogniś z Cogni', slot: 'general', era: 'cogni', subjects: ['Ten sweter ma bardzo głośny tren'], profiles: 11 },
+      { logical_id: 'C90_20261207_sale', effective: '2026-12-07T19:00:00+01:00', from_name: 'Cogniś z Cogni', slot: 'sale', era: 'cogni', subjects: ['Twój pierwszy mały projekt w Cogni'], profiles: 8 },
+    ],
+    remaining: 107, last: '2027-06-30T19:00:00+02:00',
+  })
+  const noneInWix = { listRecentCampaigns: async () => [], getCampaign: async () => null }
+  it('lists the planned Cogni slots with time, sender and subject even when Wix has nothing scheduled', async () => {
+    const r = await answerMailQueue({ deps: { ...deps(), wix: noneInWix, cogni } as never, now: new Date('2026-12-05T10:00:00Z') })
+    expect(r.answerText).toContain('Nothing is scheduled in Wix yet, sir, but the Cogni automat has mails planned')
+    expect(r.answerText).toContain('Sunday 6 December at 10:00, general, from "Cogniś z Cogni": "Ten sweter ma bardzo głośny tren" (11 segment versions)')
+    expect(r.answerText).toContain('Monday 7 December at 19:00, sale')
+    expect(r.answerText).toContain('holds 107 more slots up to 2027-06-30')
+    expect(r.answerText).not.toContain('No, sir. Nothing is scheduled')
+    expect(r.speechText).toMatch(/2 Cogni mails are planned/)
+  })
+  it('a failing Cogni read is NO DATA, not silence', async () => {
+    const r = await answerMailQueue({ deps: { ...deps(), wix: noneInWix, cogni: async () => { throw new Error('package unreadable') } } as never, now: NOW })
+    expect(r.answerText).toMatch(/NO DATA: .*Cogni plan \(package unreadable\)/)
+  })
+})

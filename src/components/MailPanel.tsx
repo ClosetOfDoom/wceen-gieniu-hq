@@ -129,10 +129,26 @@ export function MailPanel() {
   }, [loadInbox])
 
   useEffect(() => { void loadStatus() }, [loadStatus])
+  // Coming back from Google (callback redirect, or the app brought to the front again): read the status again.
+  const [returned, setReturned] = useState<'ok' | 'failed' | null>(null)
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search)
+    const g = p.get('google')
+    if (g === 'ok' || g === 'failed') {
+      setReturned(g)
+      p.delete('google'); p.delete('section')
+      window.history.replaceState(null, '', `${window.location.pathname}${p.toString() ? `?${p}` : ''}`)
+    }
+    const again = () => { if (document.visibilityState === 'visible') void loadStatus() }
+    document.addEventListener('visibilitychange', again)
+    return () => document.removeEventListener('visibilitychange', again)
+  }, [loadStatus])
 
   const connect = async () => {
     setError(null)
-    try { window.open((await connectGoogleUrl()).url, '_blank', 'noopener') } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    // Same window, not a new tab: from the installed app a new tab opens the phone's browser, and the callback then never
+    // returns to the app. Google's pages open over the app and the callback redirects back to this tab.
+    try { window.location.assign((await connectGoogleUrl()).url) } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
   }
   const disconnect = async () => {
     if (!window.confirm('Disconnect Google? Stanley will stop reading the inbox.')) return
@@ -152,6 +168,7 @@ export function MailPanel() {
       </div>
 
       {error && <div style={{ ...MONO, fontSize: '0.74rem', color: 'var(--red)' }}>{error}</div>}
+      {returned === 'failed' && !connected && <div style={{ ...MONO, fontSize: '0.74rem', color: 'var(--red)' }}>Google did not connect the mailbox. Press “Connect Google” and pick the foundation’s Workspace account.</div>}
 
       {status && !connected && (
         <>

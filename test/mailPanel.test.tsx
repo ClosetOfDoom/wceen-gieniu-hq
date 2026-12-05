@@ -74,13 +74,19 @@ describe('MailPanel: connection', () => {
     expect(host.textContent).toContain('Internal')
     expect(api.triageInbox).not.toHaveBeenCalled()
   })
-  it('configured but not connected: Connect opens the Google URL in a new tab, with no opener', async () => {
+  it('configured but not connected: Connect goes to Google in the SAME window (a new tab leaves the installed app for the browser)', async () => {
     vi.mocked(api.fetchMailStatus).mockResolvedValue({ configured: true, connected: false, invalid: false, email: null, connectedAt: null })
     vi.mocked(api.connectGoogleUrl).mockResolvedValue({ url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1', redirectUri: 'r' })
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
-    await mount()
-    await click(btn('Connect Google'))
-    expect(open).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1', '_blank', 'noopener')
+    const assign = vi.fn()
+    const real = window.location
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...real, assign, search: '', pathname: '/' } })
+    try {
+      await mount()
+      await click(btn('Connect Google'))
+      expect(assign).toHaveBeenCalledWith('https://accounts.google.com/o/oauth2/v2/auth?x=1')
+      expect(open).not.toHaveBeenCalled()
+    } finally { Object.defineProperty(window, 'location', { configurable: true, value: real }) }
   })
   it('revoked access shows "connect again" and does not read the inbox', async () => {
     vi.mocked(api.fetchMailStatus).mockResolvedValue({ configured: true, connected: true, invalid: true, email: null, connectedAt: null })

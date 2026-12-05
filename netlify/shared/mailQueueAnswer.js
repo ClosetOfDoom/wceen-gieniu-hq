@@ -32,7 +32,7 @@ function when(iso, today) {
 }
 
 /**
- * deps = { wix: { listRecentCampaigns, getCampaign }, automat(): Promise<adminStatus of webinar-mail-admin> }.
+ * deps = { wix: { listRecentCampaigns, getCampaign }, automat(): Promise<adminStatus of webinar-mail-admin>, cogni?(): upcomingCogniSlots() }.
  * Returns the Stanley answer body ({ answerText, speechText, intent: 'webinar_mail', ... }).
  */
 export async function answerMailQueue({ deps, message = "", now = new Date(), config = WEBINAR_MAIL_CONFIG }) {
@@ -61,11 +61,21 @@ export async function answerMailQueue({ deps, message = "", now = new Date(), co
     gaps.push(`Wix campaigns (${String(e?.message ?? e).slice(0, 120)})`)
   }
 
+  // The Cogni automat: slots exist in Wix only 32-60 minutes before they go out, so the Wix list alone never shows them.
+  let cogni = null
+  try { cogni = deps.cogni ? await deps.cogni() : null } catch (e) { gaps.push(`Cogni plan (${String(e?.message ?? e).slice(0, 120)})`) }
+  const planned = cogni?.upcoming ?? []
+
   if (scheduled.length) {
     lines.push(scheduled.length === 1 ? 'Yes, sir. One mail is scheduled in Wix:' : `Yes, sir. ${scheduled.length} mails are scheduled in Wix:`)
     for (const s of scheduled) lines.push(`• ${s.at ? when(s.at, today) : 'time unknown'}: "${s.subject}"`)
   } else if (!gaps.length) {
-    lines.push('No, sir. Nothing is scheduled in Wix right now.')
+    lines.push(planned.length ? 'Nothing is scheduled in Wix yet, sir, but the Cogni automat has mails planned (below).' : 'No, sir. Nothing is scheduled in Wix right now.')
+  }
+  if (planned.length) {
+    lines.push('', `Cogni mails planned in the next 14 days (the automat creates each one in Wix 32–60 minutes before it goes out, so none is in the Wix list yet):`)
+    for (const p of planned) lines.push(`• ${when(new Date(p.effective).toISOString(), today)}, ${p.slot}, from "${p.from_name}": ${p.subjects.slice(0, 3).map((s) => `"${s}"`).join(' / ')}${p.profiles > 1 ? ` (${p.profiles} segment versions)` : ''}`)
+    lines.push(`The Cogni package holds ${cogni.remaining} more slots${cogni.last ? ` up to ${dayOf(new Date(cogni.last).toISOString())}` : ''}. Segments are decided when each slot is published.`)
   }
   if (sentToday.length) {
     lines.push('', 'Already sent today:')
@@ -139,10 +149,12 @@ export async function answerMailQueue({ deps, message = "", now = new Date(), co
   const first = scheduled[0]
   const speechText = leadSpeech ?? (first
     ? `Yes, sir. ${scheduled.length === 1 ? 'One mail is' : `${scheduled.length} mails are`} scheduled. The first goes out ${first.at ? when(first.at, today) : 'at an unknown time'}.`
-    : gaps.length ? 'I could not read the mail queue, sir. The details are on screen.' : 'No, sir. Nothing is scheduled in Wix right now.')
+    : gaps.length ? 'I could not read the mail queue, sir. The details are on screen.'
+      : planned.length ? `Nothing is in Wix yet, sir, but ${planned.length} Cogni mails are planned. The next goes out ${when(new Date(planned[0].effective).toISOString(), today)}.`
+        : 'No, sir. Nothing is scheduled in Wix right now.')
   return {
     answerText, speechText, intent: 'webinar_mail', confidence: 1, language: 'en',
-    dataSourcesUsed: ['wix-email-marketing', 'webinar-mail'], warnings: gaps, llmUsed: false,
+    dataSourcesUsed: ['wix-email-marketing', 'webinar-mail', ...(cogni ? ['cogni-package'] : [])], warnings: gaps, llmUsed: false,
     llm: { active: false, provider: null, used: false, model: null },
   }
 }

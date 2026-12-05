@@ -16,6 +16,7 @@ import { isMailQueueQuestion, answerMailQueue } from '../shared/mailQueueAnswer.
 import { answerSubjectChange } from '../shared/mailSubjectChange.js'
 import { answerSend, isSendCommand } from '../shared/mailSend.js'
 import { isCampaignResultsQuestion, isCogniCampaignQuestion, isLanguageAppCampaignQuestion } from '../shared/campaignReport.js'
+import { loadCogniPackage, upcomingCogniSlots } from '../shared/cogniCampaign.js'
 import { APP, APP_QUESTION, mentionsCogni, isAmbiguousAppQuestion, pendingAppAnswer } from '../shared/productAliases.js'
 import { webinarsPromptBlock } from '../shared/webinarFacts.js'
 import { loadTemplates } from '../shared/webinarMailTemplates.js'
@@ -2135,7 +2136,8 @@ const handlerImpl = async (event) => {
       const fail = async () => { throw new Error(e.message) }
       wix = { listRecentCampaigns: fail, getCampaign: fail }
     }
-    return success(await answerMailQueue({ deps: { wix, automat }, message }))
+    const cogni = async () => upcomingCogniSlots(await loadCogniPackage())
+    return success(await answerMailQueue({ deps: { wix, automat, cogni }, message }))
   }
 
   const history = sanitizeHistory(ctx.history)

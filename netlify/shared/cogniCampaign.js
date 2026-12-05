@@ -309,3 +309,22 @@ export async function executeSlot({ plan, deps, config = COGNI_CONFIG }) {
   await ledger.finishSlot(plan.logical_id, summary.status, summary).catch(() => {})
   return { logical_id: plan.logical_id, sendAt: plan.sendAt, ...summary }
 }
+
+/**
+ * The Cogni slots still ahead, for Stanley's "what mails are planned" answer: the next ones within `days`, how many follow,
+ * and when the package ends. A slot is created in Wix only 32–60 minutes before it goes out (cogni-dispatch), so until then
+ * it exists only here.
+ */
+export function upcomingCogniSlots(pkg, now = new Date(), days = 14, config = COGNI_CONFIG) {
+  const ahead = buildSlots(pkg, config).filter((s) => Date.parse(s.effective) > now.getTime())
+  const horizon = now.getTime() + days * 864e5
+  const near = ahead.filter((s) => Date.parse(s.effective) <= horizon)
+  return {
+    upcoming: near.map((s) => {
+      const msgs = Object.values(s.byProfile)
+      return { logical_id: s.logical_id, effective: s.effective, from_name: msgs[0].from_name, slot: msgs[0].slot, era: s.era_id, subjects: [...new Set(msgs.map((m) => m.subject_a))], profiles: msgs.length }
+    }),
+    remaining: ahead.length,
+    last: ahead.length ? ahead[ahead.length - 1].effective : null,
+  }
+}
