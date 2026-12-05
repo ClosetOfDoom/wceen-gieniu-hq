@@ -28,7 +28,7 @@ vm.runInContext(`${script.slice(start, end)}\nglobalThis.__out = { pp: buildPP()
 
 const META = {
   pp: { label: 'Pakiet Pamięciowy (119 zł)', needsCode: false },
-  tech: { label: '3 Zadziwiające Techniki (49 zł)', needsCode: false },
+  tech: { label: '3 Zadziwiające Techniki — druk + ebook (95 zł + 20 zł wysyłka)', needsCode: false },
   jzk: { label: 'Językozak AI (347 zł) + kod aktywacyjny', needsCode: true },
   kurs: { label: 'Kurs „Jak się uczyć” (549 zł)', needsCode: false },
   wsztp: { label: 'WSZTP 2026 — powitanie i bonusy', needsCode: false },
